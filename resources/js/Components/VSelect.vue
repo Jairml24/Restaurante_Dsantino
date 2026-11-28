@@ -42,11 +42,12 @@
             :disabled="disabled"
             @blur="handleBlur"
             class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 shadow-sm outline-none transition
-                   focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
-                   disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
+                   hover:border-gray-400
+                   focus:border-stone-500 focus:ring-2 focus:ring-stone-200
+                   disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 disabled:hover:border-gray-300"
             :class="{
                 'text-gray-400': value === '' || value === null,
-                'border-red-500 focus:border-red-500 focus:ring-red-500/20':
+                'border-red-400 hover:border-red-400 focus:border-red-400 focus:ring-red-100':
                     (meta.touched && errorMessage) || serverError
             }"
         >

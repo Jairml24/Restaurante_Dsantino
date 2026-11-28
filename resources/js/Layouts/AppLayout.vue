@@ -13,7 +13,7 @@
     const isDesktop = () => window.innerWidth >= 1024;
 
     // En celular el menú es un panel flotante: siempre arranca cerrado.
-    // En escritorio se recuerda lo último que dejó la usuario.
+    // En escritorio se recuerda lo último que dejó la usuaria.
     function estadoInicial() {
         if (!isDesktop()) return false;
         try {
@@ -42,7 +42,7 @@
 
         <div class="flex min-w-0 flex-1 flex-col">
             <AppHeader @toggle-sidebar="sidebarOpen = !sidebarOpen">
-                <span class="font-semibold text-gray-800">{{ title }}</span>
+                <span class="font-semibold text-slate-800">{{ title }}</span>
             </AppHeader>
 
             <main class="flex-1 overflow-y-auto p-6">

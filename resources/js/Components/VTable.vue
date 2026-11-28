@@ -28,38 +28,46 @@
     const filaTotales = ref([])
     const textoBusqueda = ref('')
 
-    // ---------- Tema (usa la paleta `primary` de app.css) ----------
     const tema = themeQuartz.withParams({
         fontFamily: 'inherit',
         fontSize: 13,
 
+        // Datos: fondo blanco y texto oscuro para que se lean bien
         backgroundColor: '#ffffff',
-        foregroundColor: '#334155',
+        foregroundColor: '#262626',
         accentColor: 'rgb(var(--primary-600))',
 
-        headerBackgroundColor: '#f1f5f9',
-        headerTextColor: '#1e293b',
-        headerFontWeight: 600,
-        headerColumnBorder: { style: 'solid', width: 1, color: '#cbd5e1' },
+        // Cabecera: gris claro, texto negro y en negrita
+        headerBackgroundColor: '#f0f0f0',
+        headerTextColor: '#171717',
+        headerFontWeight: 700,
+        headerColumnBorder: { style: 'solid', width: 1, color: '#d4d4d4' },
         headerColumnBorderHeight: '100%',
-        headerColumnResizeHandleColor: '#94a3b8',
-        headerHeight: 36,
+        headerColumnResizeHandleColor: '#737373',
+        headerHeight: 38,
         floatingFiltersHeight: 36,
 
-        borderColor: '#e2e8f0',
-        columnBorder: { style: 'solid', width: 1, color: '#e2e8f0' },
-        rowBorder: { style: 'solid', width: 1, color: '#e2e8f0' },
+        // Líneas finas y neutras
+        borderColor: '#e5e5e5',
+        columnBorder: { style: 'solid', width: 1, color: '#e5e5e5' },
+        rowBorder: { style: 'solid', width: 1, color: '#e5e5e5' },
 
         // El borde exterior lo pone el contenedor
         wrapperBorder: false,
         wrapperBorderRadius: 0,
 
-        oddRowBackgroundColor: '#f8fafc',
-        rowHoverColor: 'rgb(var(--primary-50))',
-        selectedRowBackgroundColor: 'rgb(var(--primary-100))',
+        // Sin filas alternas: todo blanco, así el hover sí se nota
+        oddRowBackgroundColor: '#ffffff',
+        rowHoverColor: '#fafafa',
+        selectedRowBackgroundColor: '#f4f4f4',
 
         cellHorizontalPadding: 20,
         spacing: 7,
+
+        // Acento: naranja apagado 
+        accentColor: '#e8a574',
+        focusShadow: { spread: 2, color: '#fde8d6' },
+        rangeSelectionBorderColor: '#e8a574',
     })
 
     const esAuto = computed(() => props.altura === 'auto')
@@ -176,7 +184,7 @@
     }
 
     const overlayNoRowsTemplate =
-        '<span style="padding:10px;color:#94a3b8;font-size:0.85rem;">No hay datos para mostrar</span>'
+        '<span style="padding:10px;color:#a8a29e;font-size:0.85rem;">No hay datos para mostrar</span>'
 
     const localeText = {
         page: 'Página', more: 'más', to: 'a', of: 'de', next: 'Siguiente', last: 'Último',
@@ -206,12 +214,12 @@
         <!-- Barra superior: búsqueda a la izquierda; exportar y botones propios a la derecha -->
         <div v-if="busqueda || exportar || $slots.superior" class="flex items-center justify-between gap-3">
             <div v-if="busqueda" class="relative w-full max-w-xs">
-                <Search :size="15" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Search :size="15" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
                 <input
                     v-model="textoBusqueda"
                     type="search"
                     placeholder="Buscar..."
-                    class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 placeholder-slate-400 focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+                    class="w-full rounded-xl border border-stone-300 bg-white py-2 pl-9 pr-3 text-sm text-stone-700 placeholder-stone-400 shadow-sm outline-none transition hover:border-stone-400 focus:border-stone-500 focus:ring-2 focus:ring-stone-200"
                 />
             </div>
             <span v-else />
@@ -221,7 +229,7 @@
                     v-if="exportar"
                     type="button"
                     @click="exportarCSV"
-                    class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-all hover:bg-slate-50"
+                    class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 shadow-sm transition-all hover:bg-stone-50"
                 >
                     <Download :size="15" :stroke-width="2.5" />
                     Exportar CSV
@@ -233,7 +241,7 @@
         </div>
 
         <div
-            class="vtable-wrap overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm"
+            class="vtable-wrap overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"
             :style="{ '--vt-lh': interlineado }"
         >
             <ag-grid-vue

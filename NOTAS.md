@@ -1,231 +1,167 @@
-# JML Laravel + Inertia Base
+# Restaurante Dsantino (Laravel + Inertia + Vue)
 
-> **Para cualquier Claude que lea esto:** este archivo es el punto de partida.
-> 1. Lee este archivo completo y revisa `git log --oneline -10`.
-> 2. Trabaja siguiendo las **Convenciones** de abajo.
-> 3. Al terminar, cuando el dueño lo pida, entrega el resumen para agregar al **Historial**.
-> 4. Se trabaja en una sola rama y un solo chat a la vez: el dueño sube al repo antes de pasar al otro chat.
+> **Para cualquier Claude que lea esto:** lee este archivo, revisa `git log --oneline -10` y verifica con `git`/`grep`
+> antes de dar algo por hecho. Sigue las **Convenciones**. Se trabaja en una sola rama y un solo chat a la vez; al terminar,
+> cuando el dueño lo pida, entrega el resumen para el **Historial**.
 
 ---
 
-## 1. ¿Qué es este proyecto?
+## 1. Proyecto
 
-Proyecto **base / plantilla** en Laravel que se usará como punto de partida para futuros sistemas.
-Ya trae autenticación, roles y permisos, layout con menú lateral, componentes de formulario, tabla, modal, notificaciones y un módulo de usuarios y otro de roles listos para copiar como patrón.
+Sistema de gestión para restaurantes, a medida. Se usa en PC (servidor, caja, administración), celulares (mozos, cocina, reparto) y ticketera.
+Repositorio: https://github.com/Jairml24/Restaurante_Dsantino. Nació el 2026-11-28 como copia, sin historial, de la plantilla
+https://github.com/Jairml24/JML_Laraverl-inertia-base (su `NOTAS.md` guarda el historial de la base).
 
-- Repositorio: https://github.com/Jairml24/JML_Laraverl-inertia-base
-- Idioma de la interfaz: **español** (zona horaria `America/Lima`, locale `es`)
+**Módulos por construir:**
+1. **Maestros:** salas y mesas, carta y productos (categorías, precio, disponibilidad), medios de pago, comprobantes internos con series y correlativos, clientes, zonas de reparto, proveedores. (Tablas de salas, mesas, categorías, productos y medios de pago: ver sección 6.)
+2. **POS de salón:** mapa de mesas (Libre, Ocupada, Por cobrar), cuentas, dividir y unir cuentas, comandas a cocina con observación libre (no hay barra: todas las comandas van a cocina).
+3. **Llevar y delivery:** costo de envío, ficha de entrega y 6 estados (Pedido recibido, En preparación, Listo para despacho, En camino, Entregado, Cancelado con motivo).
+4. **Caja:** turnos por cajero, **pagos mixtos**, tickets y pre-cuentas, comprobantes internos, arqueo diario.
+5. **Inventario y compras:** ingresos y salidas en bruto, stock.
+6. **Reportes:** ventas, platos más vendidos y rentabilidad, ocupación de mesas, desempeño por usuario, costos vs utilidad (para esto se agregará `costo` a productos, hoy no existe).
 
-### Forma de trabajo y plan
+**No incluye:** facturación electrónica SUNAT, recetas con descuento de insumos, modificadores estructurados.
+**Orden:** 0 ajustes iniciales y roles → 1 Maestros → 2 Caja → 3 POS de salón → 4 Llevar y delivery → 5 Inventario → 6 Reportes → 7 Pruebas e impresión.
+Lo más delicado: dividir y unir cuentas con pagos mixtos; diseñar bien **cuentas, ítems y pagos** desde el inicio.
 
-1. **Primero se termina este proyecto base**, con todo lo necesario y lo que se repite en otros proyectos.
-2. **Cuando la base esté lista**, el siguiente proyecto (sistema de gestión para restaurantes: salón/POS, delivery, caja, inventario y reportes) se crea como **un repositorio nuevo copiado de esta base**. Esta base queda intacta como plantilla.
-3. Se trabaja en local, en una sola rama y un solo chat a la vez. El dueño hace commit y push después de bastante avance, y antes de pasar a otro chat le pide el resumen para el Historial.
-
----
-
-## 2. Tecnologías
-
-### Backend
-| Tecnología | Versión | Uso |
-|---|---|---|
-| PHP | ^8.3 | Lenguaje |
-| Laravel | ^13.17 | Framework |
-| Inertia (laravel adapter) | ^2.0 | Puente backend <-> Vue sin API |
-| Sanctum | ^4.0 | Autenticación |
-| spatie/laravel-permission | última compatible | Roles y permisos |
-| Ziggy | ^2.0 | Usar `route('nombre')` en JavaScript |
-| Tinker | ^3.0 | Consola interactiva |
-| Pint | ^1.27 | Formato de código PHP |
-| PHPUnit | ^12.5 | Tests |
-
-### Frontend
-| Tecnología | Versión | Uso |
-|---|---|---|
-| Vue | ^3.4 | UI (Composition API con `<script setup>`) |
-| Inertia (vue3) | ^2.0 | Páginas Vue renderizadas desde Laravel |
-| Vite | ^8 | Build y servidor de desarrollo |
-| Tailwind CSS | ^3.2 | Estilos |
-| vee-validate | ^4.15 | Validación de formularios (reglas + mensajes en español) |
-| lucide-vue-next | ^1.0 | Íconos |
-| ag-grid-vue3 + ag-grid-community | v33 o superior | Tablas de datos (versión Community, gratis) |
-
-### Herramientas
-- Gestor de paquetes JS: **npm**
-- Base de datos por defecto: **MySQL 9.7** (sesiones y caché en la base de datos)
-- Entorno de trabajo del dueño: Docker (el `Dockerfile` y `compose.yml` ya no están en este repo)
+**Decisiones abiertas (preguntar al dueño):** ancho de la ticketera (80 o 58 mm; propuesta: empezar imprimiendo desde el navegador con CSS en una vista de ticket aislada y pasar a ESC/POS si hace falta); si la PC servidor también es caja; comandas en pantalla de cocina, impresas o ambas (tiempo real con polling `usePoll`, sin websockets); logo definitivo (hoy el nombre es **D'Santino** y el logo provisional es el ícono de gorro de chef de `lucide`).
 
 ---
 
-## 3. Estructura relevante
+## 2. Entorno
 
-```
-app/
-  Http/Controllers/Auth/              Login, registro, contraseña
-  Http/Controllers/ProfileController.php
-  Http/Controllers/UserController.php   Módulo Usuarios (validación dentro del controlador)
-  Http/Controllers/RoleController.php   Módulo Roles (validación dentro del controlador)
-  Http/Middleware/HandleInertiaRequests.php  Comparte con Vue: auth.user, auth.roles, auth.permisos, flash
-  Http/Middleware/EnsureUserIsActive.php     Saca al usuario desactivado aunque tenga sesión abierta
-  Http/Requests/Auth/LoginRequest.php        Login por DNI
-  Models/User.php                       Usa el trait HasRoles de Spatie
-  Providers/AppServiceProvider.php      Gate::before: el rol Administrador puede todo
-bootstrap/app.php                       Middleware web + páginas de error con Inertia
-config/permisos.php                     CATÁLOGO de permisos por módulo (fuente de verdad)
-database/seeders/
-  DatabaseSeeder.php                    Crea el usuario ADMIN con rol Administrador
-  RolesPermisosSeeder.php               Crea los permisos del catálogo y el rol Administrador
-database/factories/UserFactory.php      Usuarios de prueba (con dni y activo; estado `inactivo()`)
-routes/
-  web.php                               Rutas protegidas con `can:` por permiso
-  auth.php                              Rutas de autenticación
-resources/css/app.css                   Paleta de colores (variables --primary-*)
-resources/js/
-  app.js                                Arranque de Inertia + Ziggy + registro de módulos de AG Grid
-  Config/navigation.js                  Menú lateral (con `permiso` por ítem)
-  Layouts/                              AppLayout, AppHeader, AppSidebar (filtra el menú por permisos)
-  Components/                           VInput, VSelect, VButton, VForm, VAlert, VToast, VModal, VTable, VTableAcciones
-  composables/usePermisos.js            `can('modulo.accion')` para usar en cualquier componente
-  Pages/Auth/*                          Pantallas de autenticación
-  Pages/Inicio.vue, Pages/Profile/Edit.vue
-  Pages/Usuarios/Index.vue              Módulo de ejemplo: tabla + modales (patrón a copiar)
-  Pages/Roles/Index.vue                 Roles con casillas de permisos agrupadas por módulo
-  Pages/Error.vue                       Páginas 403, 404, 500 y 503
-  plugins/validation.js                 Reglas de vee-validate en español
-lang/es/                                Traducciones de Laravel
-tests/TestCase.php                      Base de los tests: `withoutVite()` y seguro que exige una base `_test`
-tests/Feature/                          UsuariosTest.php, RolesTest.php (28 tests, todos pasan)
-phpunit.xml                             Los tests usan MySQL, base `restaurante_test` (nunca la base real)
-```
+- **Nativo en Windows, sin Docker ni WSL.** Desarrollo: Laragon (solo Apache + PHP 8.5.13), MySQL 9.7.4 LTS como servicio, Navicat. Bases `restaurante` (usuario propio, no `root`) y `restaurante_test`.
+- **Producción** (PC de escritorio del cliente): MySQL y Apache + PHP (Thread Safe x64) como servicios en inicio automático; el resto entra por `http://IP-del-servidor` (puerto 80, solo red privada); MySQL nunca expuesto (`bind-address=127.0.0.1`); IP fija, sin suspensión, **respaldos diarios** con `mysqldump` fuera de la PC, UPS, OPcache, `APP_DEBUG=false`. El frontend se compila en desarrollo y se copia; el servidor no lleva Node.
+- Stack: Laravel 13, Inertia 2, Vue 3 (`<script setup>`), Vite, Tailwind 3, spatie/laravel-permission, vee-validate, AG Grid Community. Gestor JS: **npm**.
 
 ---
 
-## 4. Cómo funciona lo ya construido
+## 3. Heredado de la base (lo que no se ve a simple vista)
 
-### Autenticación (login por DNI)
-- Se inicia sesión con **DNI + contraseña**, no con email.
-- Tabla `users`: `name`, `dni`, `email` (opcional), `password`, `activo` (boolean). Un usuario inactivo no puede iniciar sesión, y si lo desactivan con la sesión abierta, `EnsureUserIsActive` lo saca en su siguiente solicitud.
-- Seeder: usuario inicial DNI `ADMIN`, contraseña `123456` (solo se asigna al crearlo; volver a sembrar no la restablece). **Cambiar antes de producción.**
-
-### Roles y permisos (Spatie)
-- **Permiso** = una acción concreta con nombre `modulo.accion` (`usuarios.crear`). **Rol** = conjunto de permisos (`Cajero`). **Usuario** = tiene **un solo rol** (el sistema de Spatie permite varios, pero la pantalla maneja uno por simplicidad).
-- El rol **Administrador** tiene todos los permisos (regla `Gate::before` en `AppServiceProvider`), no se puede editar ni eliminar. La base no trae más roles: **cada app crea los suyos** desde la pantalla de Roles (o en su propio seeder).
-- **Los permisos se declaran en `config/permisos.php`**, agrupados por módulo con su etiqueta. La pantalla de Roles lee ese archivo para mostrar las casillas.
-- Servidor: cada ruta lleva `->middleware('can:modulo.accion')`; sin permiso responde 403 (página `Error.vue`).
-- Pantalla: `HandleInertiaRequests` comparte `auth.permisos`; en Vue se usa `const { can } = usePermisos()` y `can('modulo.accion')`. El menú (`navigation.js`) acepta `permiso` en cada ítem y se oculta solo lo no permitido (un grupo sin hijos visibles se oculta).
-- **Ojo:** la pantalla solo conoce los permisos que existen en la tabla `permissions`. Si se agrega un permiso al config y no se corre el seeder, ni la casilla en Roles ni los botones aparecen (aunque el servidor sí deja pasar al Administrador).
-
-### Layout y menú
-- `AppLayout.vue` envuelve las páginas: sidebar + header + contenido, y recibe la prop `title`.
-- `VToast` está incluido en el layout y muestra los mensajes flash `success` y `error` del backend (`->with('success', '...')`).
-- El menú se edita en `resources/js/Config/navigation.js`: `{ label, route, icon, permiso? }` para un link, o `{ label, icon, children: [{ label, route, permiso? }] }` para un grupo. Hoy hay un grupo **Seguridad** (Usuarios y Roles).
-
-### Paleta de colores
-- El color de marca se define **una sola vez** en `resources/css/app.css` (variables `--primary-50` a `--primary-900`) y se usa en Tailwind como `bg-primary-600`, `text-primary-700`, etc. (conectado en `tailwind.config.js`). Por defecto es azul; hay un esmeralda comentado.
-- Colores con significado fijo: **verde** = crear, guardar, activar; **rojo** = peligro (desactivar, eliminar); **amarillo** = precaución; **gris** = neutro (cancelar, cerrar); **primary (azul)** = editar, menú activo, campos enfocados.
-
-### Componentes reutilizables (prefijo `V`)
-- **VForm:** envuelve el formulario, valida con vee-validate y emite `submit`.
-- **VInput:** campo con label, reglas (`rules="required|min:6"`) y `serverError` para errores del backend.
-- **VSelect:** lista desplegable con las mismas reglas y errores que VInput. Props: `label`, `name`, `rules`, `options: [{ value, label }]`, `placeholder`, `serverError`, `disabled`.
-- **VButton:** variantes `primary`, `success`, `danger`, `warning`, `secondary`.
-- **VAlert:** variantes `success`, `error`, `warning`, `info`. **VToast:** notificación flotante con temporizador.
-- **VModal:** ventana emergente con slots `title`, cuerpo y `footer`. Tamaños `sm | md | lg | xl`. Cierra con ESC y con la X. Con `closeOnBackdrop` en `false` (por defecto) un clic afuera **no cierra** y el modal hace un pequeño rebote. Bloquea el scroll del fondo, atrapa el foco y soporta varios modales apilados.
-- **VTable:** tabla sobre AG Grid. Props: `datos`, `columnas`, `acciones`, `busqueda`, `filtros`, `exportar`, `mostrarTotales` (suma las columnas con `totalizar: true`), `seleccionable`, `cargando`, `tamanoPagina`, `altura`. Eventos: `accion(key, fila)`, `fila-seleccionada`, `seleccion-cambiada`. Slot `#superior` para botones propios (por ejemplo "Nuevo"). Exporta CSV con tildes correctas.
-- **VTableAcciones:** celda de iconos por fila (la usa VTable). `acciones` = `[{ key, label, icono: 'editar'|'eliminar'|'ver'|'estado', color: 'primary'|'success'|'danger'|'warning'|'slate', visible? }]`; `label` y `color` pueden ser funciones de la fila.
-
-### Módulo Usuarios (patrón de referencia)
-- `/usuarios`: tabla con búsqueda y botón "Nuevo usuario" (verde) en la misma fila que el buscador. Columnas: DNI, nombre, correo, rol, estado.
-- Crear y editar en un solo modal (`VForm` + `VInput` + `VSelect` para el rol); al editar, la contraseña vacía no se cambia.
-- Activar/desactivar con modal de confirmación. **Eliminar** con modal de confirmación: si el usuario está relacionado con otras tablas (llave foránea), la base rechaza el borrado, se captura el error 23000 y se avisa que lo desactive (el borrado va en transacción para no perder su rol). Los permisos de las acciones se revisan con `can()`.
-- Reglas: nadie se desactiva, elimina ni cambia el rol a sí mismo; no se elimina al único administrador.
-- Rutas: `usuarios.index`, `.store`, `.update`, `.estado`, `.destroy`. Permisos: `usuarios.ver|crear|editar|estado|eliminar`.
-
-### Módulo Roles
-- `/roles`: tabla con nombre, cantidad de permisos y de usuarios. Modal con el nombre y las casillas agrupadas por módulo (con casilla para marcar el módulo completo).
-- El rol Administrador no se edita ni elimina; un rol con usuarios asignados no se elimina.
-- Rutas: `roles.index`, `.store`, `.update`, `.destroy`. Permisos: `roles.ver|crear|editar|eliminar`.
-
-### Pruebas automáticas (tests)
-- Se corren con `php artisan test` (o `php artisan test --filter="UsuariosTest|RolesTest"`). Cada test sigue tres pasos: preparar (factory), actuar (`actingAs`, `get/post/put/delete`) y comprobar (`assert...`).
-- **Base de pruebas aparte:** `phpunit.xml` apunta a `<nombre-de-la-base>_test` (aquí `restaurante_test`, en el mismo servidor MySQL 9.7). Hay que crearla a mano una vez: `CREATE DATABASE restaurante_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`. `RefreshDatabase` ejecuta `migrate:fresh`, que **borra todas las tablas** de la base que use: por eso **nunca** debe apuntar a la base real.
-- `tests/TestCase.php` tiene un seguro: si la base no termina en `_test` (o no es `:memory:`), los tests se detienen sin borrar nada. También llama `withoutVite()` para que no dependan de `npm run build`.
-- Los tests prueban las reglas del servidor (permisos, validaciones, protecciones); **no ven lo visual** (modales, colores, menú): eso se revisa a mano con un recorrido corto.
-- Hay que usar el `UserFactory` actualizado: el original de Laravel no genera `dni` y los tests fallan.
-
-### Rutas actuales
-| Ruta | Descripción |
-|---|---|
-| `/` | Login (invitados) |
-| `/inicio` | Página de inicio |
-| `/perfil` | Ver y actualizar perfil |
-| `/usuarios` | Gestión de usuarios |
-| `/roles` | Gestión de roles y permisos |
+- Login por **DNI**, no email (`users`: `dni`, `email` opcional, `activo`). Seeder `ADMIN` / `123456`: **cambiar antes de producción**.
+- Permiso = `modulo.accion`, declarado en `config/permisos.php`. Un usuario tiene **un solo rol**; Administrador puede todo y no se edita. Un permiso nuevo no aparece hasta correr `php artisan db:seed --class=RolesPermisosSeeder`.
+- Patrón a copiar para cada módulo: `Usuarios/Index.vue` + `UserController` (tabla, modal crear/editar, confirmaciones).
+- `VConfirm` no se cierra solo: el padre lo cierra en `onSuccess`, así, si el servidor rechaza la acción, queda abierto.
+- Los tests (`php artisan test`) corren contra `restaurante_test` y se detienen si la base no termina en `_test`; solo prueban el servidor, lo visual se revisa a mano.
 
 ---
 
-## 5. Convenciones
+## 4. Convenciones
 
-- **Textos de la interfaz en español**, incluidos los mensajes de validación.
-- **Un módulo = una carpeta** en `Pages/` con su `Index.vue` (`Usuarios/Index.vue`, `Platos/Index.vue`). Crear y editar van **en modales dentro del mismo `Index.vue`**; no se usan páginas `Create` ni `Edit`. Si el archivo crece, el formulario pasa a `Pages/<Modulo>/Partials/`.
-- **Controlador por módulo** (`UserController`, `PlatoController`) con la **validación dentro del controlador**, en un método privado `validar()` compartido por `store` y `update` (sin clases `FormRequest` aparte).
-- **Permisos por módulo:** al crear un módulo nuevo: (1) agregar su bloque en `config/permisos.php`; (2) correr `php artisan db:seed --class=RolesPermisosSeeder`; (3) proteger cada ruta con `->middleware('can:modulo.accion')`; (4) en Vue usar `can('modulo.accion')` en botones y acciones, y `permiso` en `navigation.js`.
-- Rutas con nombre `<modulo>.index|store|update|destroy|...`; en JS usar `route('nombre')` (Ziggy).
-- Nombres en español para lo propio del negocio (`Plato`, `Mesa`, `Sala`); `User` se queda como lo trae Laravel.
-- **Toda tabla de datos usa `VTable`.** Todo formulario emergente usa `VModal` con `VForm`, y en formularios `closeOnBackdrop` queda en `false`. Las listas desplegables usan `VSelect`.
-- El botón de enviar del formulario va en el `footer` del modal con `type="submit"` y `form="id-del-form"`.
-- Colores: usar los colores con significado (ver Paleta). No poner colores fijos como `blue-600` o `indigo-600`: usar `primary-*`.
-- **Eliminar vs. desactivar:** se permite eliminar solo lo que no tiene registros relacionados (la base lo impide por llave foránea). Las tablas que apunten a `users` deben declarar la llave foránea (`foreignId('user_id')->constrained()`) para que esa protección funcione. Para conservar historial se prefiere desactivar.
-- Usar `<script setup>` (Composition API) en los componentes Vue.
-- Instalar dependencias de JS con **npm**. No instalar paquetes extra (por ejemplo Laravel Boost) sin que el dueño lo pida.
-- Base de datos por defecto: **MySQL 9.7**.
-- Código PHP con formato de Pint (`./vendor/bin/pint`).
-- **Cada módulo nuevo lleva su archivo de tests**: como mínimo uno por cada ruta (que funciona), por cada validación (que rechaza lo malo) y por cada permiso (sin el permiso, 403). Correr `php artisan test` antes de cada commit.
-- La base de pruebas se llama igual que la real más `_test`, y los tests nunca se corren contra la base real.
+- Interfaz y mensajes **en español**; nombres de negocio en español (`Plato`, `Mesa`, `Sala`).
+- **Un módulo = una carpeta** en `Pages/` con su `Index.vue`; crear y editar en **modales** dentro del mismo archivo (sin páginas `Create`/`Edit`).
+- **Controlador por módulo** con la validación dentro, en un método privado `validar()` compartido por `store` y `update` (sin `FormRequest`).
+- **Permisos por módulo:** bloque en `config/permisos.php` → correr el seeder → `can:` en cada ruta → `can()` en Vue y `permiso` en `navigation.js`.
+- **Toda tabla usa `VTable`; todo formulario emergente usa `VModal` + `VForm`** (botón de enviar en el `footer` con `form="id"`); **toda confirmación usa `VConfirm`**; las listas usan `VSelect`.
+- **Colores:** seguir la sección 5 (Diseño y colores). Resumen: marca **naranja** con `primary-*`; tablas y campos en grises neutros; colores con significado fijo (verde crea o guarda, rojo peligro, amarillo precaución, teal editar en tablas, gris neutro); **sin `blue-*` ni `indigo-*`** en ningún componente.
+- **Base de datos (migraciones):** tablas en español y plural; dinero en `decimal(10,2)`; llaves foráneas con `foreignId(...)->constrained('tabla')->restrictOnDelete()`; **sin `softDeletes`**: para conservar historial se usa la columna `activo` (boolean, por defecto `true`). Si Laravel pluraliza mal el nombre de la tabla (por ejemplo `MedioPago` buscaría `medio_pagos`), declarar `protected $table` en el modelo.
+- **Eliminar solo lo que no tiene registros relacionados** (llave foránea: `foreignId('user_id')->constrained()`); para conservar historial, desactivar.
+- **Cada módulo lleva su archivo de tests:** por ruta, por validación y por permiso (sin permiso, 403). `php artisan test` y Pint antes de cada commit.
+- No instalar paquetes extra (por ejemplo Laravel Boost) sin que el dueño lo pida.
 
 ---
 
-## 6. Historial (lo más reciente primero)
+## 5. Diseño y colores
 
-> Cada entrada se agrega justo antes de hacer commit, con el resumen que da el chat al terminar la sesión.
-> Formato: fecha, lista de lo logrado, decisiones tomadas y el **siguiente paso exacto**.
+**Idea general:** la marca es **naranja cálido** (alegre, de restaurante). El naranja se reserva para la identidad (login, menú lateral, avatar) y las acciones principales; las superficies donde se leen datos (tablas, campos) son **grises neutros** para que se lean claro y no cansen. El azul de la base ya no se usa.
 
-### 2026-11-28 (roles, permisos y eliminar usuarios)
-- **Roles y permisos con Spatie** funcionando: catálogo en `config/permisos.php`, `RolesPermisosSeeder`, rol Administrador con todos los permisos (`Gate::before`), rutas con `can:`, permisos compartidos con Vue (`auth.permisos`) y `usePermisos.js`.
-- **Pantalla Roles** (`Roles/Index.vue` + `RoleController`) con casillas agrupadas por módulo. Nuevo componente **`VSelect`**.
-- **Usuarios:** ahora llevan rol (selector en el modal, columna en la tabla), y se pueden **eliminar** (permiso `usuarios.eliminar`, modal de confirmación, protección por llave foránea, no se elimina a uno mismo ni al único administrador).
-- **Menú** filtrado por permisos, con grupo **Seguridad**. **`EnsureUserIsActive`** saca al usuario desactivado con sesión abierta. **`Error.vue`** para 403/404/500/503 vía `bootstrap/app.php`.
-- `DatabaseSeeder`: la contraseña de ADMIN solo se asigna al crear el usuario. `.env.example` actualizado a MySQL y locale `es` (entregado al dueño para copiar).
-- Se vio que un permiso nuevo no aparece (botón ni casilla) hasta correr `php artisan db:seed --class=RolesPermisosSeeder`: está documentado en Convenciones.
-- Decisiones: un solo rol por usuario; el rol Administrador es el único que trae la base; cada app crea los suyos.
-- **Tests:** `UsuariosTest` y `RolesTest` corren y pasan (**28 tests, 83 comprobaciones**) sobre MySQL en la base `restaurante_test`. Para lograrlo hizo falta: crear esa base, apuntar `phpunit.xml` a ella, reemplazar `tests/TestCase.php` (con `withoutVite()` y el seguro de base `_test`) y usar el `UserFactory` actualizado.
-- **Incidentes de la sesión:** (1) en `/` apareció dos veces el error 405 ("GET no soportado, solo HEAD"); se resolvió con `php artisan optimize:clear` (caché vieja). (2) Se perdieron usuarios de la base real; el dueño cree que fue antes de configurar la base de pruebas (no confirmado); se recuperó con `php artisan db:seed`. Por eso se agregó el seguro en `TestCase.php`.
-- El dueño copió los archivos y reportó que el módulo funciona. **Sin confirmar:** el estado de la limpieza (quitar `laravel/breeze`, borrar `pnpm-lock.yaml`, cambiar `blue`/`indigo` a `primary` en `VInput.vue` y `AppHeader.vue`): verificar con `grep` antes de dar algo por hecho.
-- **Decisión pendiente (opcional):** hacer que `HandleInertiaRequests` envíe al Administrador todos los permisos del `config/permisos.php` (3 líneas), para que vea botones nuevos sin correr el seeder.
-- **Tests viejos de Breeze pendientes:** `tests/Feature/Auth/*` y `ProfileTest.php` están escritos para el login con email y las rutas `/login` y `/profile`, y fallan con la app actual (login por DNI en `/`, perfil en `/perfil`). Hay que reescribir los que apliquen (login, logout, cambio de contraseña, perfil) y borrar los que no (registro, verificación de correo). `tests/Unit/ExampleTest.php` se puede borrar; `tests/Feature/ExampleTest.php` es una prueba básica útil.
-- **Siguiente paso:** (1) reescribir/borrar los tests viejos de Breeze; (2) `VConfirm` para sacar los modales de confirmación repetidos en Usuarios y Roles; (3) `README.md` propio (con el recorrido manual corto de lo visual y la creación de `restaurante_test`); (4) Docker (`Dockerfile` y `compose.yml` con MySQL 9.7); (5) `tailwindcss ^3` mezclado con `@tailwindcss/vite ^4`. Después, crear el repo del restaurante a partir de la base.
+### Paleta del sistema (`resources/css/app.css`)
+- Las variables `--primary-50` a `--primary-900` (formato `R G B`) están en **naranja** (escala `orange` de Tailwind: 600 = `234 88 12`, 700 = `194 65 12`). Azul y esmeralda quedan comentados como alternativas.
+- Todo lo que usa `primary-*` (`VButton` primary, `VModal`, etc.) sigue esa paleta. Para cambiar la marca del sistema se editan solo esas variables.
 
-### 2026-11-27 (sesión de componentes y usuarios)
-- **Ya estaba en el repo:** login por DNI, layout con header/sidebar/menú, componentes `VInput/VButton/VForm/VAlert/VToast`, página de perfil.
-- Se creó este `NOTAS.md` y se definió el plan: terminar la base y luego crear el repo del restaurante copiándola.
-- **Paleta única** en `app.css` + `tailwind.config.js` (clase `primary-*`), con colores semánticos.
-- Se mejoraron `VButton` (variantes `success` y `warning`), `VModal` (con footer, foco, pila de modales y rebote al hacer clic afuera), `VTable` (con acciones, búsqueda, totales por columna, selección, slot `#superior`) y `VTableAcciones`.
-- **Módulo Usuarios** completo: `UserController`, `Pages/Usuarios/Index.vue`, rutas, `UserFactory` corregido (incluye `dni` y `activo`) y tests.
-- Decisiones: validación dentro del controlador (sin `FormRequest`), CRUD en modales, AG Grid para tablas, npm y MySQL 9.7.
+### Pantallas de acceso (`Pages/Auth/`)
+- Diseño de pantalla dividida: panel de marca con degradado `from-orange-700 via-orange-600 to-amber-400`, círculos e íconos de comida decorativos (`lucide`), nombre **D'Santino** y lema "Salón, cocina y caja, todo en un solo lugar."; a la derecha, fondo `orange-50` con puntos y tarjeta blanca redondeada. En móvil el panel va arriba.
+- `Login.vue` usa los partials `Partials/AuthBrandPanel.vue` (panel de marca, prop `subtitle`) y `Partials/AuthFormPanel.vue` (fondo con puntos + tarjeta, contenido en el slot). `ForgotPassword.vue` y `ResetPassword.vue` se entregaron **autónomos** (el mismo panel dentro del archivo): verificar con `grep` cuál es el estado real en el repo.
+- Estas pantallas usan **colores fijos `orange-*`**, no `primary-*`. El botón de enviar es un `<button>` propio en `orange-700` (hover `orange-800`), no `VButton`.
+- La lógica de login **no se toca al restilizar**: `route('login.try')`, error de credenciales en `form.errors.credentials`, `status`, `canResetPassword`. (Una vez se rompió el login por usar `route('login')`, que es el GET.)
+
+### Layout (`Layouts/`)
+- **`AppSidebar.vue`:** degradado vertical `from-orange-700 via-orange-600 to-orange-500`, texto blanco, logo de gorro de chef en círculo blanco junto al nombre (`VITE_APP_NAME`). Ítem activo: fondo blanco con texto `orange-700`. Hover: `bg-white/15`. Submenús con borde izquierdo `white/25`. Círculos decorativos suaves.
+- **`AppHeader.vue`:** blanco, borde inferior `orange-100`, avatar con degradado `orange-500` → `orange-700`, hover `orange-50`.
+- **`AppLayout.vue`:** el fondo del contenido se queda en **`bg-gray-50`** (neutro, que las tarjetas blancas resalten); no se pinta de naranja.
+
+### Campos (`VInput.vue`, `VSelect.vue`)
+- Borde `gray-300`, hover `gray-400`. **Foco neutro:** `focus:border-stone-500 focus:ring-2 focus:ring-stone-200` (no naranja, para no saturar). Alternativa si se quiere color: `teal-500` con ring `teal-100`.
+- Error: `border-red-400` con ring `red-100` (rojo suave).
+- Los dos usan colores fijos, no dependen de `primary-*`.
+
+### Tabla (`VTable.vue`, `VTableAcciones.vue`)
+- Tema AG Grid (`themeQuartz.withParams`) en **grises neutros** (`neutral`): datos con fondo `#ffffff` y texto `#262626`; **sin filas alternas** (así el hover se nota); cabecera `#f0f0f0` con texto `#171717` en negrita (si se confunde con la selección, oscurecerla a `#ebebeb`); bordes `#e5e5e5`.
+- Hover de fila `#fafafa` (más claro que la cabecera). Fila seleccionada `#fff8f1` (durazno muy tenue; más fuerte: `#fff4e8`).
+- **Acento apagado** para el borde de celda enfocada y casillas: `accentColor: '#e8a574'`, `focusShadow: { spread: 2, color: '#fde8d6' }`, `rangeSelectionBorderColor: '#e8a574'`. Se probó `primary-600` y salía demasiado fuerte. Casillas marcadas más firmes (opcional): `checkboxCheckedBackgroundColor: '#ea580c'`.
+- Buscador y botón "Exportar CSV": `stone-*`, mismo foco que los campos.
+- **Acciones por fila (`VTableAcciones`):** colores fijos. La clave `primary` (editar) ahora es **`teal-600`** (se conserva el nombre para no tocar las pantallas); `success` emerald, `danger` red, `warning` amber, `slate` `stone-500`.
+
+### Colores con significado (se mantienen)
+| Color | Uso |
+| --- | --- |
+| Verde | Crear, guardar, activar (botón "Nuevo …") |
+| Rojo | Peligro: eliminar, desactivar |
+| Amarillo | Precaución |
+| Teal | Editar en las tablas |
+| Naranja (`primary`) | Marca y acciones principales |
+| Gris | Neutro: cancelar, cerrar |
 
 ---
 
-## 7. Comandos útiles
+## 6. Base de datos: tablas maestras (primera tanda)
 
-```bash
-npm install           # dependencias JS
-npm run dev           # Vite en modo desarrollo (puerto 5173)
-npm run build         # build de producción
-composer install      # dependencias PHP
-php artisan migrate --seed
-php artisan db:seed --class=RolesPermisosSeeder   # tras agregar permisos a config/permisos.php
-php artisan optimize:clear                        # si las rutas o la configuración parecen "viejas"
-php artisan test                                   # todos los tests (usa la base restaurante_test)
-php artisan test --filter="UsuariosTest|RolesTest" # solo los de la base
-./vendor/bin/pint     # formatear PHP
-```
+Migraciones entregadas en `database/migrations/2026_11_28_100001` a `100005` (el prefijo mantiene el orden de las llaves foráneas). Estado: **verificar con `php artisan migrate:status`** si ya se corrieron y revisar las tablas en Navicat. Aún no hay modelos, permisos ni pantallas de estas tablas.
+
+| Tabla | Columnas (además de `id` y `timestamps`) | Notas |
+| --- | --- | --- |
+| `salas` | `nombre` (único, 60), `orden`, `activo` | Salón, terraza, barra… |
+| `mesas` | `sala_id` (FK), `nombre` (30), `capacidad` (por defecto 4), `orden`, `activo` | Único `(sala_id, nombre)` |
+| `categorias` | `nombre` (único, 80), `orden`, `activo` | Entradas, platos de fondo, bebidas… |
+| `productos` | `categoria_id` (FK), `nombre` (150), `descripcion` (opcional), `precio`, `disponible`, `activo` | Único `(categoria_id, nombre)` |
+| `medios_pago` | `nombre` (único, 60), `activo` | Solo nombre: al cobrar solo se elige el medio |
+
+**Decisiones tomadas (no reabrir sin hablar con el dueño):**
+- **`orden`** es el número que decide la posición en pantalla (sin él saldría alfabético). Se mantiene en `salas`, `mesas` y `categorias`: en categorías para que la carta salga Entradas → Fondos → Postres → Bebidas, y en mesas porque por nombre "Mesa 10" saldría antes que "Mesa 2". En `salas` es opcional y se puede quitar.
+- **La mesa no guarda su estado.** Libre, Ocupada y Por cobrar se calculan a partir de la cuenta abierta de esa mesa, para que nunca queden desincronizados.
+- **Productos tiene dos banderas:** `activo` = sigue o no en la carta; `disponible` = hoy hay o no hay (lo cambia el mozo o cocina rápido).
+- **Precio en la cuenta:** cuando se diseñen las cuentas, cada ítem guardará **el precio del momento**, no apuntará al precio actual del producto, para que cambiar un precio no altere ventas pasadas.
+- **`medios_pago` solo con nombre y `activo`** (sin `tipo` ni `orden`; salen por orden de creación). Habrá un registro **"Efectivo"**, creado en un seeder como el primero y **bloqueado en la pantalla** (no se renombra ni se borra), porque el arqueo de caja identificará el efectivo por ese registro.
+- **Sin `destino` en categorías:** no hay barra, todas las comandas van a cocina (si algún día hace falta, se agrega con una migración).
+- **Sin `costo` en productos por ahora:** se agregará con una migración cuando se construyan los reportes de rentabilidad (sería un número escrito a mano por producto, sin recetas).
+- El modelo `MedioPago` necesita `protected $table = 'medios_pago';`. Los demás (`Sala`, `Mesa`, `Categoria`, `Producto`) no.
+
+**Tablas maestras que faltan:** comprobantes internos (series y correlativos, la más delicada), clientes, zonas de reparto y proveedores.
+
+---
+
+## 7. Pendientes heredados
+
+- Para las tablas maestras: modelos, permisos en `config/permisos.php` (`salas`, `mesas`, `categorias`, `productos`, `medios_pago`), seeder de permisos y del medio de pago "Efectivo", y las pantallas con su archivo de tests. **Empezar por Salas y Mesas.**
+- Revisar con `grep` que no queden `blue-*` ni `indigo-*` en otros componentes y pantallas (`VModal`, `VConfirm`, `VAlert`, `VToast`, `Perfil`, `Inicio`, botones) y que el modal se vea bien con la paleta naranja.
+- Unificar las pantallas de acceso: `ForgotPassword.vue` y `ResetPassword.vue` repiten el panel; deberían usar `AuthBrandPanel` y `AuthFormPanel` como `Login.vue`.
+- `Layouts/` y `Auth/` usan `orange-*` fijo; si algún día cambia la marca hay que editar también esos archivos (o migrarlos a `primary-*`).
+- Poner `VITE_APP_NAME="D'Santino"` en el `.env` (el menú lo lee de ahí; el panel de acceso lo tiene escrito fijo).
+- `VInput` no pasa atributos como `autocomplete` al `<input>` (van al `div` exterior): usar `inheritAttrs: false` y `v-bind="$attrs"` en el input.
+- `ResetPassword.vue`: los campos de contraseña tienen `type="text"`; cambiarlos a `password` salvo que sea a propósito.
+- Cambio obligatorio de contraseña en el primer ingreso.
+- Reescribir los tests de login, logout, contraseña y perfil.
+- `README.md` con la instalación nativa y la creación de `restaurante_test`.
+- "¿Olvidaste tu contraseña?" sin SMTP no envía correos: decidir si se oculta.
+- `VTextarea`, `VCheckbox`, `VDatePicker` y `VMoney`: crearlos cuando el primer módulo los pida (`VMoney` se necesitará pronto para precios).
+
+---
+
+## 8. Historial (lo más reciente primero)
+
+### 2026-11-28 (primeras migraciones de las tablas maestras)
+- Se diseñaron y entregaron las migraciones de `salas`, `mesas`, `categorias`, `productos` y `medios_pago` (detalle y decisiones en la sección 6). Se agregó a las Convenciones la regla de migraciones (español plural, `restrictOnDelete`, sin `softDeletes`, `activo`).
+- Decisiones del dueño durante el diseño: `medios_pago` solo con nombre (el efectivo será un registro fijo); se quitó `destino` de categorías (todo va a cocina) y `costo` de productos (se agrega con los reportes); se mantiene `orden`.
+- **Siguiente paso:** correr `php artisan migrate` y revisar las tablas en Navicat; crear los modelos (con `$table` en `MedioPago`), definir los permisos y construir la pantalla **Salas y Mesas** (`Pages/Salas/Index.vue` + controlador + tests) copiando el patrón de Usuarios. Pendiente del módulo 0 si aún no está hecho: roles Cajero, Mozo, Cocina y Repartidor y las decisiones abiertas (al menos el ancho de la ticketera).
+
+### 2026-11-28 (rediseño visual: colores y pantallas de acceso)
+- La paleta `primary-*` de `app.css` pasó de azul a **naranja**; el azul y el esmeralda quedan comentados.
+- **Pantallas de acceso** rediseñadas (login, recuperar y restablecer contraseña) con panel de marca naranja y tarjeta sobre fondo crema con puntos; se crearon `AuthBrandPanel` y `AuthFormPanel`. Se corrigió un error propio: el login enviaba a `route('login')` en vez de `login.try` y no mostraba `credentials`; ya conserva la lógica original.
+- **Layout:** sidebar con degradado naranja y logo, header blanco con acentos naranja; el fondo del contenido se queda en `gray-50` (se probó crema y se descartó).
+- **Campos y tabla** con grises neutros y foco discreto; hover de fila casi blanco, selección en durazno tenue y acento de celda en naranja apagado `#e8a574` (el naranja fuerte se descartó). Botón de editar de las tablas en teal.
+- Decisión: el naranja es solo para marca y acciones principales; lo que se lee (tablas, campos) va en neutros.
+- **Siguiente paso:** terminar la revisión de colores pendiente (sección 7) y seguir con el módulo 0: `.env` con `DB_DATABASE=restaurante`, crear `restaurante_test`, `composer install`, `npm install`, `php artisan key:generate`, `php artisan migrate --seed`; definir los permisos del restaurante y los roles Cajero, Mozo, Cocina y Repartidor; responder las decisiones abiertas (al menos el ancho de la ticketera); empezar el módulo 1 con **Salas y Mesas**.
+
+### 2026-11-28 (inicio del proyecto)
+- Repositorio creado a partir de la base, definidos el alcance, el entorno nativo en Windows y el orden de módulos.
+- **Siguiente paso:** módulo 0: `.env` con `DB_DATABASE=restaurante`, crear `restaurante_test`, `composer install`, `npm install`, `php artisan key:generate`, `php artisan migrate --seed`; definir los permisos del restaurante y los roles Cajero, Mozo, Cocina y Repartidor; responder las decisiones abiertas (al menos el ancho de la ticketera); empezar el módulo 1 con **Salas y Mesas**.

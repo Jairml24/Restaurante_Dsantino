@@ -1,7 +1,7 @@
 <script setup>
     import { reactive, computed } from "vue";
     import { Link } from "@inertiajs/vue3";
-    import { ChevronDown, X } from "lucide-vue-next";
+    import { ChefHat, ChevronDown, X } from "lucide-vue-next";
     import { navigation } from "@/Config/navigation";
     import { usePermisos } from "@/composables/usePermisos";
 
@@ -60,17 +60,27 @@
     </Transition>
 
     <aside
-        class="fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden bg-gray-900 text-gray-100 transition-all duration-300 ease-in-out lg:static"
+        class="fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden bg-gradient-to-b from-orange-700 via-orange-600 to-orange-500 text-white shadow-xl transition-all duration-300 ease-in-out lg:relative"
         :class="open ? 'w-64' : 'w-0'"
     >
-        <div class="flex h-16 items-center justify-between border-b border-gray-800 px-4" >
-            <span class="whitespace-nowrap text-lg font-bold tracking-wide" >{{ appName }}</span>
-            <button  class="text-gray-400 hover:text-white lg:hidden" @click="$emit('close')">
+        <!-- Círculos decorativos -->
+        <div class="pointer-events-none absolute -bottom-24 -right-24 h-64 w-64 rounded-full border-[24px] border-white/10"></div>
+        <div class="pointer-events-none absolute -left-16 -top-16 h-40 w-40 rounded-full bg-white/10"></div>
+
+        <!-- Marca -->
+        <div class="relative z-10 flex h-16 items-center justify-between border-b border-white/20 px-4">
+            <div class="flex items-center gap-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow">
+                    <ChefHat :size="20" class="text-orange-700" :stroke-width="1.75" />
+                </span>
+                <span class="whitespace-nowrap text-lg font-extrabold tracking-tight">{{ appName }}</span>
+            </div>
+            <button class="text-white/80 hover:text-white lg:hidden" @click="$emit('close')">
                 <X :size="20" />
             </button>
         </div>
 
-        <nav class="flex-1 space-y-1 overflow-y-auto p-3 whitespace-nowrap">
+        <nav class="relative z-10 flex-1 space-y-1 overflow-y-auto p-3 whitespace-nowrap">
             <template v-for="link in links" :key="link.label">
                 <!-- Link simple, sin hijos -->
                 <Link
@@ -79,8 +89,8 @@
                     class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
                     :class="
                         route().current(link.route)
-                            ? 'bg-primary-600 text-white'
-                            : 'text-gray-300 hover:bg-gray-800 hover:text-white'
+                            ? 'bg-white text-orange-700 shadow-sm'
+                            : 'text-white/90 hover:bg-white/15 hover:text-white'
                     "
                 >
                     <component :is="link.icon" :size="18" class="shrink-0" />
@@ -94,16 +104,12 @@
                         class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
                         :class="
                             groupHasActiveChild(link)
-                                ? 'text-white'
-                                : 'text-gray-300 hover:bg-gray-800 hover:text-white'
+                                ? 'bg-white/15 text-white'
+                                : 'text-white/90 hover:bg-white/15 hover:text-white'
                         "
                         @click="toggleGroup(link.label)"
                     >
-                        <component
-                            :is="link.icon"
-                            :size="18"
-                            class="shrink-0"
-                        />
+                        <component :is="link.icon" :size="18" class="shrink-0" />
                         <span class="flex-1 text-left">{{ link.label }}</span>
                         <ChevronDown
                             :size="16"
@@ -120,7 +126,10 @@
                         leave-from-class="max-h-96 opacity-100"
                         leave-to-class="max-h-0 opacity-0"
                     >
-                        <div  v-show="openGroups[link.label]"   class="ml-4 mt-1 space-y-1 overflow-hidden border-l border-gray-800 pl-3" >
+                        <div
+                            v-show="openGroups[link.label]"
+                            class="ml-4 mt-1 space-y-1 overflow-hidden border-l border-white/25 pl-3"
+                        >
                             <Link
                                 v-for="child in link.children"
                                 :key="child.route"
@@ -128,8 +137,8 @@
                                 class="block rounded-lg px-3 py-1.5 text-sm transition-colors"
                                 :class="
                                     route().current(child.route)
-                                        ? 'bg-primary-600 text-white'
-                                        : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                                        ? 'bg-white font-medium text-orange-700 shadow-sm'
+                                        : 'text-white/80 hover:bg-white/15 hover:text-white'
                                 "
                             >
                                 {{ child.label }}

@@ -9,12 +9,14 @@
 
     const iconos = { editar: Pencil, eliminar: Trash2, ver: Eye, estado: Power }
 
+    // Colores fijos (no dependen de la paleta `primary`).
+    // La clave `primary` se conserva para no tocar las pantallas: ahora es verde azulado.
     const colores = {
-        primary: 'text-primary-600 hover:bg-primary-50',
+        primary: 'text-teal-600 hover:bg-teal-50',
         success: 'text-emerald-600 hover:bg-emerald-50',
         danger: 'text-red-600 hover:bg-red-50',
         warning: 'text-amber-600 hover:bg-amber-50',
-        slate: 'text-slate-500 hover:bg-slate-100',
+        slate: 'text-stone-500 hover:bg-stone-100',
     }
 
     const visibles = computed(() =>
