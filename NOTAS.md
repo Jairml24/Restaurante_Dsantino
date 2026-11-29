@@ -13,7 +13,7 @@ Repositorio: https://github.com/Jairml24/Restaurante_Dsantino. Nació el 2026-11
 https://github.com/Jairml24/JML_Laraverl-inertia-base (su `NOTAS.md` guarda el historial de la base).
 
 **Módulos por construir:**
-1. **Maestros:** salas y mesas, carta y productos (categorías, precio, disponibilidad), medios de pago, comprobantes internos con series y correlativos, clientes, zonas de reparto, proveedores. (Tablas de salas, mesas, categorías, productos y medios de pago: ver sección 6.)
+1. **Maestros:** salas y mesas, carta y productos (categorías, precio, disponibilidad), medios de pago, comprobantes internos con series y correlativos, clientes, zonas de reparto, proveedores. **Hechos (CRUD completo):** salas, mesas, categorías, productos y medios de pago. **Faltan:** comprobantes (series y correlativos), clientes, zonas de reparto y proveedores.
 2. **POS de salón:** mapa de mesas (Libre, Ocupada, Por cobrar), cuentas, dividir y unir cuentas, comandas a cocina con observación libre (no hay barra: todas las comandas van a cocina).
 3. **Llevar y delivery:** costo de envío, ficha de entrega y 6 estados (Pedido recibido, En preparación, Listo para despacho, En camino, Entregado, Cancelado con motivo).
 4. **Caja:** turnos por cajero, **pagos mixtos**, tickets y pre-cuentas, comprobantes internos, arqueo diario.
@@ -40,7 +40,7 @@ Lo más delicado: dividir y unir cuentas con pagos mixtos; diseñar bien **cuent
 
 - Login por **DNI**, no email (`users`: `dni`, `email` opcional, `activo`). Seeder `ADMIN` / `123456`: **cambiar antes de producción**.
 - Permiso = `modulo.accion`, declarado en `config/permisos.php`. Un usuario tiene **un solo rol**; Administrador puede todo y no se edita. Un permiso nuevo no aparece hasta correr `php artisan db:seed --class=RolesPermisosSeeder`.
-- Patrón a copiar para cada módulo: `Usuarios/Index.vue` + `UserController` (tabla, modal crear/editar, confirmaciones).
+- - Patrón a copiar para cada módulo: `Seguridad/Usuarios/Index.vue` + `UserController` (tabla, modal crear/editar, confirmaciones). Para un maestro simple, copiar `Maestros/Categorias/Index.vue` + `CategoriaController`; con lista desplegable de otra tabla, `Maestros/Mesas/Index.vue` + `MesaController`.
 - `VConfirm` no se cierra solo: el padre lo cierra en `onSuccess`, así, si el servidor rechaza la acción, queda abierto.
 - Los tests (`php artisan test`) corren contra `restaurante_test` y se detienen si la base no termina en `_test`; solo prueban el servidor, lo visual se revisa a mano.
 
@@ -49,7 +49,11 @@ Lo más delicado: dividir y unir cuentas con pagos mixtos; diseñar bien **cuent
 ## 4. Convenciones
 
 - Interfaz y mensajes **en español**; nombres de negocio en español (`Plato`, `Mesa`, `Sala`).
-- **Un módulo = una carpeta** en `Pages/` con su `Index.vue`; crear y editar en **modales** dentro del mismo archivo (sin páginas `Create`/`Edit`).
+- **Un módulo = una carpeta** con su `Index.vue`; crear y editar en **modales** dentro del mismo archivo (sin páginas `Create`/`Edit`). Los maestros van en `Pages/Maestros/<Modulo>/Index.vue` y los de seguridad en `Pages/Seguridad/` (el controlador renderiza `Maestros/<Modulo>/Index`); los demás módulos (Caja, POS, Reportes) tendrán su propia carpeta en `Pages/`. Los controladores van planos en `app/Http/Controllers/`.
+- **Maestros con relación** (mesa → sala, producto → categoría): en el formulario solo se ofrecen registros **activos**; al editar se conserva el actual aunque esté inactivo (se muestra con "(inactiva)"). El nombre es único **dentro del padre** (`Rule::unique(...)->where(...)`), igual que el índice de la migración.
+- **Orden:** si el campo `orden` llega vacío, al crear va al final (`max + 1`) y al editar se conserva el actual (`??=` en el controlador).
+- **Decimales:** el precio usa `VInput type="text" inputmode="decimal"` (acepta coma o punto, `form.transform` la cambia a punto) y el servidor valida `numeric|decimal:0,2`. La regla `numeric` de vee-validate solo acepta enteros: no usarla para decimales.
+- **Tests y factories de maestros:** por decisión del dueño se difieren; hoy solo Salas tiene `SalasTest` (ver Pendientes).
 - **Controlador por módulo** con la validación dentro, en un método privado `validar()` compartido por `store` y `update` (sin `FormRequest`).
 - **Permisos por módulo:** bloque en `config/permisos.php` → correr el seeder → `can:` en cada ruta → `can()` en Vue y `permiso` en `navigation.js`.
 - **Toda tabla usa `VTable`; todo formulario emergente usa `VModal` + `VForm`** (botón de enviar en el `footer` con `form="id"`); **toda confirmación usa `VConfirm`**; las listas usan `VSelect`.
@@ -81,16 +85,14 @@ Lo más delicado: dividir y unir cuentas con pagos mixtos; diseñar bien **cuent
 - **`AppLayout.vue`:** el fondo del contenido se queda en **`bg-gray-50`** (neutro, que las tarjetas blancas resalten); no se pinta de naranja.
 
 ### Campos (`VInput.vue`, `VSelect.vue`)
-- Borde `gray-300`, hover `gray-400`. **Foco neutro:** `focus:border-stone-500 focus:ring-2 focus:ring-stone-200` (no naranja, para no saturar). Alternativa si se quiere color: `teal-500` con ring `teal-100`.
-- Error: `border-red-400` con ring `red-100` (rojo suave).
-- Los dos usan colores fijos, no dependen de `primary-*`.
+- `VInput` tiene `inheritAttrs: false`: `placeholder`, `inputmode`, `step`, `autocomplete`, etc. llegan al `<input>`; `class` y `style` se quedan en el contenedor.
 
 ### Tabla (`VTable.vue`, `VTableAcciones.vue`)
 - Tema AG Grid (`themeQuartz.withParams`) en **grises neutros** (`neutral`): datos con fondo `#ffffff` y texto `#262626`; **sin filas alternas** (así el hover se nota); cabecera `#f0f0f0` con texto `#171717` en negrita (si se confunde con la selección, oscurecerla a `#ebebeb`); bordes `#e5e5e5`.
 - Hover de fila `#fafafa` (más claro que la cabecera). Fila seleccionada `#fff8f1` (durazno muy tenue; más fuerte: `#fff4e8`).
 - **Acento apagado** para el borde de celda enfocada y casillas: `accentColor: '#e8a574'`, `focusShadow: { spread: 2, color: '#fde8d6' }`, `rangeSelectionBorderColor: '#e8a574'`. Se probó `primary-600` y salía demasiado fuerte. Casillas marcadas más firmes (opcional): `checkboxCheckedBackgroundColor: '#ea580c'`.
 - Buscador y botón "Exportar CSV": `stone-*`, mismo foco que los campos.
-- **Acciones por fila (`VTableAcciones`):** colores fijos. La clave `primary` (editar) ahora es **`teal-600`** (se conserva el nombre para no tocar las pantallas); `success` emerald, `danger` red, `warning` amber, `slate` `stone-500`.
+- **Acciones por fila (`VTableAcciones`):** colores fijos. La clave `primary` (editar) es **`teal-600`** (se conserva el nombre para no tocar las pantallas); `success` emerald, `danger` red, `warning` amber, `slate` `stone-500`. Iconos por clave: `editar` lápiz, `eliminar` papelera, `ver` ojo, `estado` Power, `agotar` Ban, `disponible` CheckCircle2. Cada acción acepta `visible(fila)`, y `label` y `color` pueden ser funciones de la fila.
 
 ### Colores con significado (se mantienen)
 | Color | Uso |
@@ -106,7 +108,7 @@ Lo más delicado: dividir y unir cuentas con pagos mixtos; diseñar bien **cuent
 
 ## 6. Base de datos: tablas maestras (primera tanda)
 
-Migraciones entregadas en `database/migrations/2026_11_28_100001` a `100005` (el prefijo mantiene el orden de las llaves foráneas). Estado: **verificar con `php artisan migrate:status`** si ya se corrieron y revisar las tablas en Navicat. Aún no hay modelos, permisos ni pantallas de estas tablas.
+Migraciones en `database/migrations/2026_11_28_100001` a `100005` (el prefijo mantiene el orden de las llaves foráneas). **Ya migradas, con modelos, permisos, rutas, menú "Maestros" y pantallas CRUD** (crear, editar, activar/desactivar, eliminar; el borrado lo bloquea la llave foránea y avisa que se desactive). Productos además tiene la acción **Marcar agotado / disponible** (permiso aparte `productos.disponibilidad`).
 
 | Tabla | Columnas (además de `id` y `timestamps`) | Notas |
 | --- | --- | --- |
@@ -148,6 +150,13 @@ Migraciones entregadas en `database/migrations/2026_11_28_100001` a `100005` (el
 ---
 
 ## 8. Historial (lo más reciente primero)
+
+### 2026-11-28 (CRUD de maestros: salas, mesas, categorías, productos y medios de pago)
+- Se construyeron los cinco maestros con el patrón de Usuarios: modelo, controlador con `validar()`, permisos `modulo.accion`, rutas, grupo "Maestros" en el menú y `Index.vue` con `VTable`, `VModal`/`VForm` y `VConfirm`. Los usuarios y roles se movieron a `Pages/Seguridad/` y los maestros a `Pages/Maestros/`.
+- Reglas: solo se crea bajo un padre activo (mesa en sala activa, producto en categoría activa); nombre único dentro del padre; `orden` automático; eliminar protegido por FK con aviso de desactivar. Productos: precio con 2 decimales (texto con coma o punto) y acción separada "agotado / disponible" con su permiso.
+- Componentes: `VInput` ahora pasa los atributos extra al `<input>` (`inheritAttrs: false`); `VTableAcciones` suma los iconos `agotar` y `disponible`.
+- Decisión del dueño: los tests y factories de los maestros se hacen después (solo Salas tiene tests).
+- **Siguiente paso:** probar las cinco pantallas a mano; seeder y bloqueo del medio "Efectivo"; correr el seeder de permisos y crear los roles del restaurante; luego tests de maestros o seguir con **Caja** (turnos y arqueo), que necesita los medios de pago, y responder las decisiones abiertas (ancho de la ticketera).
 
 ### 2026-11-28 (primeras migraciones de las tablas maestras)
 - Se diseñaron y entregaron las migraciones de `salas`, `mesas`, `categorias`, `productos` y `medios_pago` (detalle y decisiones en la sección 6). Se agregó a las Convenciones la regla de migraciones (español plural, `restrictOnDelete`, sin `softDeletes`, `activo`).

@@ -17,7 +17,7 @@ class UserController extends Controller
 {
     public function index(): Response
     {
-        return Inertia::render('Usuarios/Index', [
+        return Inertia::render('Seguridad/Usuarios/Index', [
             'usuarios' => User::with('roles:id,name')
                 ->orderBy('name')
                 ->get()

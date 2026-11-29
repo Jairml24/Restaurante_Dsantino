@@ -30,4 +30,60 @@ return [
             'eliminar' => 'Eliminar',
         ],
     ],
+
+    'salas' => [
+        'etiqueta' => 'Salas',
+        'permisos' => [
+            'ver' => 'Ver listado',
+            'crear' => 'Crear',
+            'editar' => 'Editar',
+            'estado' => 'Activar / desactivar',
+            'eliminar' => 'Eliminar',
+        ],
+    ],
+
+    'mesas' => [
+        'etiqueta' => 'Mesas',
+        'permisos' => [
+            'ver' => 'Ver listado',
+            'crear' => 'Crear',
+            'editar' => 'Editar',
+            'estado' => 'Activar / desactivar',
+            'eliminar' => 'Eliminar',
+        ],
+    ],
+
+    'categorias' => [
+        'etiqueta' => 'Categorías',
+        'permisos' => [
+            'ver' => 'Ver listado',
+            'crear' => 'Crear',
+            'editar' => 'Editar',
+            'estado' => 'Activar / desactivar',
+            'eliminar' => 'Eliminar',
+        ],
+    ],
+
+    'medios_pago' => [
+        'etiqueta' => 'Medios de pago',
+        'permisos' => [
+            'ver' => 'Ver listado',
+            'crear' => 'Crear',
+            'editar' => 'Editar',
+            'estado' => 'Activar / desactivar',
+            'eliminar' => 'Eliminar',
+        ],
+    ],
+
+    'productos' => [
+        'etiqueta' => 'Productos',
+        'permisos' => [
+            'ver' => 'Ver listado',
+            'crear' => 'Crear',
+            'editar' => 'Editar',
+            'disponibilidad' => 'Marcar agotado / disponible',
+            'estado' => 'Activar / desactivar',
+            'eliminar' => 'Eliminar',
+        ],
+    ],
 ];

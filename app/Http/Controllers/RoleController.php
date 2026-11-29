@@ -40,7 +40,7 @@ class RoleController extends Controller
             ])
             ->values();
 
-        return Inertia::render('Roles/Index', [
+        return Inertia::render('Seguridad/Roles/Index', [
             'roles' => $roles,
             'catalogo' => $catalogo,
         ]);

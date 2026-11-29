@@ -3,6 +3,11 @@
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\SalaController;
+use App\Http\Controllers\MesaController;
+use App\Http\Controllers\CategoriaController;
+use App\Http\Controllers\MedioPagoController;
+use App\Http\Controllers\ProductoController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -36,6 +41,68 @@ Route::middleware('auth')->group(function () {
         ->name('roles.update')->middleware('can:roles.editar');
     Route::delete('/roles/{role}', [RoleController::class, 'destroy'])
         ->name('roles.destroy')->middleware('can:roles.eliminar');
+
+    // Salas
+    Route::get('/salas', [SalaController::class, 'index'])
+        ->name('salas.index')->middleware('can:salas.ver');
+    Route::post('/salas', [SalaController::class, 'store'])
+        ->name('salas.store')->middleware('can:salas.crear');
+    Route::put('/salas/{sala}', [SalaController::class, 'update'])
+        ->name('salas.update')->middleware('can:salas.editar');
+    Route::patch('/salas/{sala}/estado', [SalaController::class, 'toggleEstado'])
+        ->name('salas.estado')->middleware('can:salas.estado');
+    Route::delete('/salas/{sala}', [SalaController::class, 'destroy'])
+        ->name('salas.destroy')->middleware('can:salas.eliminar');
+
+    // Mesas
+    Route::get('/mesas', [MesaController::class, 'index'])
+        ->name('mesas.index')->middleware('can:mesas.ver');
+    Route::post('/mesas', [MesaController::class, 'store'])
+        ->name('mesas.store')->middleware('can:mesas.crear');
+    Route::put('/mesas/{mesa}', [MesaController::class, 'update'])
+        ->name('mesas.update')->middleware('can:mesas.editar');
+    Route::patch('/mesas/{mesa}/estado', [MesaController::class, 'toggleEstado'])
+        ->name('mesas.estado')->middleware('can:mesas.estado');
+    Route::delete('/mesas/{mesa}', [MesaController::class, 'destroy'])
+        ->name('mesas.destroy')->middleware('can:mesas.eliminar');
+
+    // Categorías
+    Route::get('/categorias', [CategoriaController::class, 'index'])
+        ->name('categorias.index')->middleware('can:categorias.ver');
+    Route::post('/categorias', [CategoriaController::class, 'store'])
+        ->name('categorias.store')->middleware('can:categorias.crear');
+    Route::put('/categorias/{categoria}', [CategoriaController::class, 'update'])
+        ->name('categorias.update')->middleware('can:categorias.editar');
+    Route::patch('/categorias/{categoria}/estado', [CategoriaController::class, 'toggleEstado'])
+        ->name('categorias.estado')->middleware('can:categorias.estado');
+    Route::delete('/categorias/{categoria}', [CategoriaController::class, 'destroy'])
+        ->name('categorias.destroy')->middleware('can:categorias.eliminar');
+
+    // Medios de pago
+    Route::get('/medios-pago', [MedioPagoController::class, 'index'])
+        ->name('medios-pago.index')->middleware('can:medios_pago.ver');
+    Route::post('/medios-pago', [MedioPagoController::class, 'store'])
+        ->name('medios-pago.store')->middleware('can:medios_pago.crear');
+    Route::put('/medios-pago/{medioPago}', [MedioPagoController::class, 'update'])
+        ->name('medios-pago.update')->middleware('can:medios_pago.editar');
+    Route::patch('/medios-pago/{medioPago}/estado', [MedioPagoController::class, 'toggleEstado'])
+        ->name('medios-pago.estado')->middleware('can:medios_pago.estado');
+    Route::delete('/medios-pago/{medioPago}', [MedioPagoController::class, 'destroy'])
+        ->name('medios-pago.destroy')->middleware('can:medios_pago.eliminar');
+
+    // Productos
+    Route::get('/productos', [ProductoController::class, 'index'])
+        ->name('productos.index')->middleware('can:productos.ver');
+    Route::post('/productos', [ProductoController::class, 'store'])
+        ->name('productos.store')->middleware('can:productos.crear');
+    Route::put('/productos/{producto}', [ProductoController::class, 'update'])
+        ->name('productos.update')->middleware('can:productos.editar');
+    Route::patch('/productos/{producto}/disponibilidad', [ProductoController::class, 'toggleDisponibilidad'])
+        ->name('productos.disponibilidad')->middleware('can:productos.disponibilidad');
+    Route::patch('/productos/{producto}/estado', [ProductoController::class, 'toggleEstado'])
+        ->name('productos.estado')->middleware('can:productos.estado');
+    Route::delete('/productos/{producto}', [ProductoController::class, 'destroy'])
+        ->name('productos.destroy')->middleware('can:productos.eliminar');
 });
 
 require __DIR__ . '/auth.php';

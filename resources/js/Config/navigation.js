@@ -1,4 +1,4 @@
-import { LayoutDashboard, ShieldCheck } from "lucide-vue-next";
+import { LayoutDashboard, ShieldCheck, Store } from "lucide-vue-next";
 
 // Un link normal:      { label, route, icon, permiso? }
 // Un grupo con submenú: { label, icon, children: [{ label, route, permiso? }, ...] }
@@ -7,10 +7,37 @@ import { LayoutDashboard, ShieldCheck } from "lucide-vue-next";
 export const navigation = [
     { label: "Inicio", route: "inicio", icon: LayoutDashboard },
     {
+        label: "Maestros",
+        icon: Store,
+        children: [
+            { label: "Salas", route: "salas.index", permiso: "salas.ver" },
+            { label: "Mesas", route: "mesas.index", permiso: "mesas.ver" },
+            {
+                label: "Categorías",
+                route: "categorias.index",
+                permiso: "categorias.ver",
+            },
+            {
+                label: "Medios de pago",
+                route: "medios-pago.index",
+                permiso: "medios_pago.ver",
+            },
+            {
+                label: "Productos",
+                route: "productos.index",
+                permiso: "productos.ver",
+            },
+        ],
+    },
+    {
         label: "Seguridad",
         icon: ShieldCheck,
         children: [
-            { label: "Usuarios", route: "usuarios.index", permiso: "usuarios.ver" },
+            {
+                label: "Usuarios",
+                route: "usuarios.index",
+                permiso: "usuarios.ver",
+            },
             { label: "Roles", route: "roles.index", permiso: "roles.ver" },
         ],
     },

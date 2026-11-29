@@ -1,6 +1,10 @@
 <script setup>
-    import { watch } from 'vue'
+    import { computed, useAttrs, watch } from 'vue'
     import { useField } from 'vee-validate'
+
+    // Los atributos extra (placeholder, inputmode, step, maxlength...) van al <input>;
+    // class y style se quedan en el contenedor.
+    defineOptions({ inheritAttrs: false })
 
     const props = defineProps({
         label: { type: String, default: 'Input' },
@@ -12,6 +16,12 @@
     })
 
     const emit = defineEmits(['update:modelValue'])
+
+    const attrs = useAttrs()
+    const atributosInput = computed(() => {
+        const { class: _clase, style: _estilo, ...resto } = attrs
+        return resto
+    })
 
     const { value, errorMessage, meta, handleBlur } = useField(
         () => props.name,
@@ -28,13 +38,14 @@
     })
 </script>
 <template>
-    <div class="w-full">
+    <div class="w-full" :class="attrs.class" :style="attrs.style">
         <label class="block text-sm font-medium text-gray-700 mb-1.5">
             {{ label }}
         </label>
 
         <input
             v-model="value"
+            v-bind="atributosInput"
             :type="type"
             @blur="handleBlur"
             class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 shadow-sm outline-none transition
