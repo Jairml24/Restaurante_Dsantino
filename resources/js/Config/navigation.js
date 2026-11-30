@@ -1,4 +1,10 @@
-import { LayoutDashboard, ShieldCheck, Store } from "lucide-vue-next";
+import {
+    LayoutDashboard,
+    ShieldCheck,
+    Store,
+    Wallet,
+    UtensilsCrossed,
+} from "lucide-vue-next";
 
 // Un link normal:      { label, route, icon, permiso? }
 // Un grupo con submenú: { label, icon, children: [{ label, route, permiso? }, ...] }
@@ -26,6 +32,30 @@ export const navigation = [
                 label: "Productos",
                 route: "productos.index",
                 permiso: "productos.ver",
+            },
+        ],
+    },
+
+    {
+        label: "Salón",
+        icon: UtensilsCrossed,
+        children: [
+            {
+                label: "Mapa de mesas",
+                route: "salon.index",
+                permiso: "salon.ver",
+            },
+        ],
+    },
+    {
+        label: "Caja",
+        icon: Wallet,
+        children: [
+            { label: "Turno actual", route: "caja.turno", permiso: "caja.ver" },
+            {
+                label: "Historial de turnos",
+                route: "caja.historial",
+                permiso: "caja.historial",
             },
         ],
     },

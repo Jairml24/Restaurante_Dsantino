@@ -28,6 +28,10 @@ class MedioPagoController extends Controller
 
     public function update(Request $request, MedioPago $medioPago): RedirectResponse
     {
+        if ($medioPago->es_efectivo) {
+            return back()->with('error', 'El medio "Efectivo" es fijo del sistema y no se puede modificar.');
+        }
+        
         $medioPago->update($this->validar($request, $medioPago));
 
         return back()->with('success', 'Medio de pago actualizado correctamente.');

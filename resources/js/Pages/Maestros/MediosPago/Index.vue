@@ -28,16 +28,28 @@
         { field: "activo", headerName: "Estado", width: 130, cellRenderer: (p) => insignia(p.value) },
     ];
 
-    const acciones = [
-        { key: "editar", label: "Editar", icono: "editar", color: "info", visible: () => can("medios_pago.editar") },
+        const acciones = [
+        {
+            key: "editar",
+            label: "Editar",
+            icono: "editar",
+            color: "primary",
+            visible: (fila) => !fila.es_efectivo && can("medios_pago.editar"),
+        },
         {
             key: "estado",
             label: (fila) => (fila.activo ? "Desactivar" : "Activar"),
             icono: "estado",
             color: (fila) => (fila.activo ? "warning" : "success"),
-            visible: () => can("medios_pago.estado"),
+            visible: (fila) => !fila.es_efectivo && can("medios_pago.estado"),
         },
-        { key: "eliminar", label: "Eliminar", icono: "eliminar", color: "danger", visible: () => can("medios_pago.eliminar") },
+        {
+            key: "eliminar",
+            label: "Eliminar",
+            icono: "eliminar",
+            color: "danger",
+            visible: (fila) => !fila.es_efectivo && can("medios_pago.eliminar"),
+        },
     ];
 
     function alAccion(key, fila) {

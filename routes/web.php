@@ -8,6 +8,8 @@ use App\Http\Controllers\MesaController;
 use App\Http\Controllers\CategoriaController;
 use App\Http\Controllers\MedioPagoController;
 use App\Http\Controllers\ProductoController;
+use App\Http\Controllers\CajaController;
+use App\Http\Controllers\SalonController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -103,6 +105,48 @@ Route::middleware('auth')->group(function () {
         ->name('productos.estado')->middleware('can:productos.estado');
     Route::delete('/productos/{producto}', [ProductoController::class, 'destroy'])
         ->name('productos.destroy')->middleware('can:productos.eliminar');
+
+    // Caja
+    Route::get('/caja/turno', [CajaController::class, 'turno'])
+        ->name('caja.turno')->middleware('can:caja.ver');
+    Route::post('/caja/turno', [CajaController::class, 'abrir'])
+        ->name('caja.abrir')->middleware('can:caja.abrir');
+    Route::post('/caja/turno/movimientos', [CajaController::class, 'movimiento'])
+        ->name('caja.movimientos')->middleware('can:caja.movimientos');
+    Route::post('/caja/turno/cerrar', [CajaController::class, 'cerrar'])
+        ->name('caja.cerrar')->middleware('can:caja.cerrar');
+    Route::get('/caja/turnos', [CajaController::class, 'historial'])
+        ->name('caja.historial')->middleware('can:caja.historial');
+    Route::get('/caja/turnos/{turno}', [CajaController::class, 'detalle'])
+        ->name('caja.detalle')->middleware('can:caja.historial');
+    Route::post('/caja/turnos/{turno}/ajustes', [CajaController::class, 'ajustar'])
+        ->name('caja.ajustar')->middleware('can:caja.ajustar');
+
+    // Salón
+    Route::get('/salon', [SalonController::class, 'index'])
+        ->name('salon.index')->middleware('can:salon.ver');
+    Route::post('/salon/mesas/{mesa}/cuenta', [SalonController::class, 'abrir'])
+        ->name('salon.abrir')->middleware('can:salon.abrir');
+    Route::get('/salon/cuentas/{cuenta}', [SalonController::class, 'cuenta'])
+        ->name('salon.cuenta')->middleware('can:salon.ver');
+    Route::post('/salon/cuentas/{cuenta}/anular', [SalonController::class, 'anular'])
+        ->name('salon.anular')->middleware('can:salon.anular');
+
+    Route::post('/salon/cuentas/{cuenta}/items', [SalonController::class, 'agregarItem'])
+        ->name('salon.items.store')->middleware('can:salon.pedido');
+    Route::patch('/salon/cuentas/{cuenta}/items/{item}', [SalonController::class, 'actualizarItem'])
+        ->name('salon.items.update')->middleware('can:salon.pedido');
+    Route::delete('/salon/cuentas/{cuenta}/items/{item}', [SalonController::class, 'eliminarItem'])
+        ->name('salon.items.destroy')->middleware('can:salon.pedido');
+    Route::post('/salon/cuentas/{cuenta}/enviar', [SalonController::class, 'enviarCocina'])
+        ->name('salon.enviar')->middleware('can:salon.pedido');
+
+    Route::post('/salon/cuentas/{cuenta}/pedir-cuenta', [SalonController::class, 'pedirCuenta'])
+        ->name('salon.pedir-cuenta')->middleware('can:salon.pedido');
+    Route::post('/salon/cuentas/{cuenta}/reabrir', [SalonController::class, 'reabrir'])
+        ->name('salon.reabrir')->middleware('can:salon.pedido');
+    Route::post('/salon/cuentas/{cuenta}/cobrar', [SalonController::class, 'cobrar'])
+        ->name('salon.cobrar')->middleware('can:salon.cobrar');
 });
 
 require __DIR__ . '/auth.php';

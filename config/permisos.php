@@ -86,4 +86,27 @@ return [
             'eliminar' => 'Eliminar',
         ],
     ],
+
+    'caja' => [
+        'etiqueta' => 'Caja',
+        'permisos' => [
+            'ver' => 'Ver turno actual',
+            'abrir' => 'Abrir turno',
+            'movimientos' => 'Registrar ingresos y egresos',
+            'cerrar' => 'Cerrar turno',
+            'historial' => 'Ver historial de turnos (todos los cajeros)',
+            'ajustar' => 'Ajustar turnos cerrados',
+        ],
+    ],
+
+    'salon' => [
+        'etiqueta' => 'Salón',
+        'permisos' => [
+            'ver' => 'Ver mapa de mesas y cuentas',
+            'abrir' => 'Abrir cuentas',
+            'anular' => 'Anular cuentas vacías',
+            'pedido' => 'Tomar pedidos (agregar productos y enviar a cocina)',
+            'cobrar' => 'Cobrar cuentas',
+        ],
+    ],
 ];

@@ -1,0 +1,426 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Cuenta;
+use App\Models\Mesa;
+use App\Models\Sala;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use App\Models\Categoria;
+use App\Models\CuentaItem;
+use App\Models\Producto;
+use App\Models\MedioPago;
+use App\Models\Pago;
+use App\Models\TurnoCaja;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class SalonController extends Controller
+{
+    public function index(): Response
+    {
+        // Cuentas vivas agrupadas por mesa: de ahí sale el estado de cada mesa
+        $cuentas = Cuenta::whereIn('estado', Cuenta::ESTADOS_ACTIVOS)
+            ->whereNotNull('mesa_id')
+            ->orderBy('id')
+            ->get(['id', 'mesa_id', 'estado', 'abierta_at'])
+            ->groupBy('mesa_id');
+
+        $salas = Sala::where('activo', true)
+            ->orderBy('orden')->orderBy('nombre')
+            ->with(['mesas' => fn($q) => $q->where('activo', true)->orderBy('orden')->orderBy('nombre')])
+            ->get()
+            ->map(fn(Sala $s) => [
+                'id' => $s->id,
+                'nombre' => $s->nombre,
+                'mesas' => $s->mesas->map(function (Mesa $m) use ($cuentas) {
+                    $cs = $cuentas->get($m->id);
+
+                    return [
+                        'id' => $m->id,
+                        'nombre' => $m->nombre,
+                        'capacidad' => $m->capacidad,
+                        'estado' => !$cs ? 'libre' : ($cs->contains('estado', 'por_cobrar') ? 'por_cobrar' : 'ocupada'),
+                        'cuenta_id' => $cs?->first()?->id,
+                        'cuentas' => $cs?->count() ?? 0,
+                        'desde' => $cs?->first()?->abierta_at->format('H:i'),
+                    ];
+                })->values(),
+            ])
+            ->filter(fn($s) => $s['mesas']->isNotEmpty())
+            ->values();
+
+        return Inertia::render('Salon/Index', ['salas' => $salas]);
+    }
+
+    public function abrir(Request $request, Mesa $mesa): RedirectResponse
+    {
+        if (!$mesa->activo || !$mesa->sala->activo) {
+            return back()->with('error', 'Esa mesa no está disponible.');
+        }
+
+        // Si ya tiene cuenta (por ejemplo, doble toque), se entra a la existente en vez de duplicarla
+        $existente = Cuenta::where('mesa_id', $mesa->id)
+            ->whereIn('estado', Cuenta::ESTADOS_ACTIVOS)
+            ->orderBy('id')
+            ->first();
+
+        if ($existente) {
+            return redirect()->route('salon.cuenta', $existente);
+        }
+
+        $cuenta = Cuenta::create([
+            'tipo' => 'salon',
+            'estado' => 'abierta',
+            'mesa_id' => $mesa->id,
+            'user_id' => $request->user()->id,
+            'abierta_at' => now(),
+        ]);
+
+        return redirect()->route('salon.cuenta', $cuenta);
+    }
+
+    public function cuenta(Request $request, Cuenta $cuenta): Response|RedirectResponse
+    {
+        if (!$cuenta->estaActiva()) {
+            return redirect()->route('salon.index')->with('error', 'Esa cuenta ya no está abierta.');
+        }
+
+        $cuenta->load(['mesa.sala', 'user:id,name']);
+
+        $items = $cuenta->items()
+            ->where('estado', '!=', 'anulado')
+            ->orderBy('id')
+            ->get()
+            ->map(fn(CuentaItem $i) => [
+                'id' => $i->id,
+                'nombre' => $i->nombre,
+                'precio_unitario' => $i->precio_unitario,
+                'cantidad' => $i->cantidad,
+                'observacion' => $i->observacion,
+                'estado' => $i->estado,
+                'subtotal' => round((float) $i->precio_unitario * $i->cantidad, 2),
+            ]);
+
+        $carta = Categoria::where('activo', true)
+            ->orderBy('orden')->orderBy('nombre')
+            ->with(['productos' => fn($q) => $q->where('activo', true)->orderBy('nombre')])
+            ->get()
+            ->filter(fn($c) => $c->productos->isNotEmpty())
+            ->map(fn($c) => [
+                'id' => $c->id,
+                'nombre' => $c->nombre,
+                'productos' => $c->productos->map(fn($p) => [
+                    'id' => $p->id,
+                    'nombre' => $p->nombre,
+                    'descripcion' => $p->descripcion,
+                    'precio' => $p->precio,
+                    'disponible' => $p->disponible,
+                ])->values(),
+            ])
+            ->values();
+
+        // Efectivo primero; el medio "Efectivo" es el único que admite vuelto
+        $medios = MedioPago::where('activo', true)
+            ->orderBy('nombre')
+            ->get(['id', 'nombre'])
+            ->sortByDesc('es_efectivo')
+            ->values();
+
+        $turnoAbierto = TurnoCaja::where('user_id', $request->user()->id)
+            ->whereNull('cerrado_at')
+            ->exists();
+
+        return Inertia::render('Salon/Cuenta', [
+            'cuenta' => [
+                'id' => $cuenta->id,
+                'estado' => $cuenta->estado,
+                'mesa' => $cuenta->mesa?->nombre,
+                'sala' => $cuenta->mesa?->sala?->nombre,
+                'mozo' => $cuenta->user->name,
+                'abierta_at' => $cuenta->abierta_at->format('d/m/Y H:i'),
+            ],
+            'items' => $items,
+            'total' => round($items->sum('subtotal'), 2),
+            'carta' => $carta,
+            'medios' => $medios,
+            'turnoAbierto' => $turnoAbierto,
+        ]);
+    }
+
+    public function agregarItem(Request $request, Cuenta $cuenta): RedirectResponse
+    {
+        if ($error = $this->noEditable($cuenta)) {
+            return $error;
+        }
+
+        $datos = $request->validate([
+            'producto_id' => ['required', Rule::exists('productos', 'id')->where('activo', true)],
+            'cantidad' => ['nullable', 'integer', 'min:1', 'max:99'],
+        ]);
+
+        $cantidad = (int) ($datos['cantidad'] ?? 1);
+        $producto = Producto::findOrFail($datos['producto_id']);
+
+        if (!$producto->disponible) {
+            return back()->with('error', "«{$producto->nombre}» está agotado.");
+        }
+
+        return DB::transaction(function () use ($cuenta, $producto, $cantidad) {
+            // Se bloquea la cuenta: peticiones simultáneas se procesan una por una
+            Cuenta::whereKey($cuenta->id)->lockForUpdate()->first();
+
+            // Si ya hay una línea sin enviar del mismo producto y sin nota, se suma a esa
+            $item = $cuenta->items()
+                ->where('producto_id', $producto->id)
+                ->where('estado', 'pendiente')
+                ->whereNull('observacion')
+                ->lockForUpdate()
+                ->first();
+
+            if ($item) {
+                if ($item->cantidad + $cantidad > 99) {
+                    $item->update(['cantidad' => 99]);
+
+                    return back()->with('error', 'La cantidad máxima por producto es 99.');
+                }
+
+                $item->update(['cantidad' => $item->cantidad + $cantidad]);
+            } else {
+                $cuenta->items()->create([
+                    'producto_id' => $producto->id,
+                    'nombre' => $producto->nombre,           // nombre y precio del momento
+                    'precio_unitario' => $producto->precio,
+                    'cantidad' => $cantidad,
+                    'estado' => 'pendiente',
+                ]);
+            }
+
+            return back();
+        });
+    }
+
+    public function actualizarItem(Request $request, Cuenta $cuenta, CuentaItem $item): RedirectResponse
+    {
+        if ($error = $this->noEditable($cuenta)) {
+            return $error;
+        }
+
+        abort_unless($item->cuenta_id === $cuenta->id, 404);
+
+        if ($item->estado !== 'pendiente') {
+            return back()->with('error', 'Ese producto ya se envió a cocina y no se puede modificar.');
+        }
+
+        if ($request->has('observacion')) {
+            $request->merge(['observacion' => trim((string) $request->input('observacion')) ?: null]);
+        }
+
+        $datos = $request->validate([
+            'cantidad' => ['sometimes', 'integer', 'min:1', 'max:99'],
+            'observacion' => ['sometimes', 'nullable', 'string', 'max:255'],
+        ], [], ['cantidad' => 'cantidad', 'observacion' => 'nota']);
+
+        $item->update($datos);
+
+        return back();
+    }
+
+    public function eliminarItem(Cuenta $cuenta, CuentaItem $item): RedirectResponse
+    {
+        if ($error = $this->noEditable($cuenta)) {
+            return $error;
+        }
+
+        abort_unless($item->cuenta_id === $cuenta->id, 404);
+
+        if ($item->estado !== 'pendiente') {
+            return back()->with('error', 'Ese producto ya se envió a cocina: no se puede quitar desde aquí.');
+        }
+
+        $item->delete();
+
+        return back();
+    }
+
+    public function enviarCocina(Cuenta $cuenta): RedirectResponse
+    {
+        if ($error = $this->noEditable($cuenta)) {
+            return $error;
+        }
+
+        $enviados = $cuenta->items()
+            ->where('estado', 'pendiente')
+            ->update(['estado' => 'enviado', 'enviado_at' => now()]);
+
+        if ($enviados === 0) {
+            return back()->with('error', 'No hay productos nuevos por enviar.');
+        }
+
+        return back()->with('success', 'Pedido enviado a cocina.');
+    }
+
+    // Solo se arma el pedido mientras la cuenta está abierta
+    private function noEditable(Cuenta $cuenta): ?RedirectResponse
+    {
+        if (!$cuenta->estaActiva()) {
+            return redirect()->route('salon.index')->with('error', 'Esa cuenta ya no está abierta.');
+        }
+
+        if ($cuenta->estado !== 'abierta') {
+            return back()->with('error', 'La cuenta está por cobrar y ya no admite cambios.');
+        }
+
+        return null;
+    }
+
+    public function anular(Cuenta $cuenta): RedirectResponse
+    {
+        if (!$cuenta->estaActiva()) {
+            return redirect()->route('salon.index')->with('error', 'Esa cuenta ya no está abierta.');
+        }
+
+        if ($cuenta->items()->exists()) {
+            return back()->with('error', 'No se puede anular: la cuenta ya tiene productos.');
+        }
+
+        $cuenta->update([
+            'estado' => 'anulada',
+            'motivo_anulacion' => 'Abierta por error (sin productos)',
+        ]);
+
+        return redirect()->route('salon.index')->with('success', 'Cuenta anulada. La mesa quedó libre.');
+    }
+
+    public function pedirCuenta(Cuenta $cuenta): RedirectResponse
+    {
+        if ($cuenta->estado !== 'abierta') {
+            return back()->with('error', 'La cuenta ya no está abierta para pedir la cuenta.');
+        }
+
+        if (!$cuenta->items()->where('estado', '!=', 'anulado')->exists()) {
+            return back()->with('error', 'La cuenta no tiene productos.');
+        }
+
+        $cuenta->update(['estado' => 'por_cobrar']);
+
+        return back()->with('success', 'Cuenta lista para cobrar.');
+    }
+
+    public function reabrir(Cuenta $cuenta): RedirectResponse
+    {
+        if ($cuenta->estado !== 'por_cobrar') {
+            return back()->with('error', 'Solo se puede reabrir una cuenta por cobrar.');
+        }
+
+        $cuenta->update(['estado' => 'abierta']);
+
+        return back()->with('success', 'Pedido reabierto.');
+    }
+
+    public function cobrar(Request $request, Cuenta $cuenta): RedirectResponse
+    {
+        $turno = TurnoCaja::where('user_id', $request->user()->id)->whereNull('cerrado_at')->first();
+
+        if (!$turno) {
+            return back()->with('error', 'Abre tu turno de caja para poder cobrar.');
+        }
+
+        $datos = $request->validate([
+            'pagos' => ['required', 'array', 'min:1', 'max:10'],
+            'pagos.*.medio_pago_id' => ['required', Rule::exists('medios_pago', 'id')->where('activo', true)],
+            'pagos.*.monto' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
+            'pagos.*.recibido' => ['nullable', 'numeric', 'decimal:0,2', 'max:99999999.99'],
+        ], [], [
+            'pagos' => 'pagos',
+            'pagos.*.medio_pago_id' => 'medio de pago',
+            'pagos.*.monto' => 'monto',
+            'pagos.*.recibido' => 'monto recibido',
+        ]);
+
+        return DB::transaction(function () use ($request, $cuenta, $datos, $turno) {
+            // Se bloquea la cuenta: dos cobros a la vez no pueden pasar
+            $cuenta = Cuenta::lockForUpdate()->findOrFail($cuenta->id);
+
+            if (!$cuenta->estaActiva()) {
+                return redirect()->route('salon.index')->with('error', 'Esa cuenta ya fue cobrada o anulada.');
+            }
+
+            $totalC = $this->centimos($cuenta->calcularTotal());
+
+            if ($totalC <= 0) {
+                return back()->with('error', 'La cuenta no tiene productos.');
+            }
+
+            $efectivoId = MedioPago::where('nombre', MedioPago::EFECTIVO)->value('id');
+
+            $pagos = [];
+            $sumaC = 0;
+            $vueltoC = 0;
+
+            foreach ($datos['pagos'] as $p) {
+                $montoC = $this->centimos($p['monto']);
+                $sumaC += $montoC;
+                $recibido = null;
+                $vuelto = null;
+
+                // Solo el efectivo puede recibir de más y dar vuelto
+                if ((int) $p['medio_pago_id'] === (int) $efectivoId) {
+                    $recibidoC = isset($p['recibido']) ? $this->centimos($p['recibido']) : $montoC;
+
+                    if ($recibidoC < $montoC) {
+                        return back()->with('error', 'El efectivo recibido no puede ser menor al monto.');
+                    }
+
+                    $recibido = $recibidoC / 100;
+                    $vuelto = ($recibidoC - $montoC) / 100;
+                    $vueltoC += $recibidoC - $montoC;
+                }
+
+                $pagos[] = [
+                    'medio_pago_id' => $p['medio_pago_id'],
+                    'monto' => $montoC / 100,
+                    'monto_recibido' => $recibido,
+                    'vuelto' => $vuelto,
+                ];
+            }
+
+            if ($sumaC !== $totalC) {
+                return back()->with(
+                    'error',
+                    'Los pagos deben sumar exactamente el total de la cuenta (S/ ' . number_format($totalC / 100, 2) . ').'
+                );
+            }
+
+            foreach ($pagos as $pago) {
+                Pago::create([
+                    ...$pago,
+                    'cuenta_id' => $cuenta->id,
+                    'turno_id' => $turno->id,
+                    'user_id' => $request->user()->id,
+                ]);
+            }
+
+            $cuenta->update([
+                'estado' => 'pagada',
+                'total' => $totalC / 100,
+                'pagada_at' => now(),
+            ]);
+
+            $mensaje = 'Cuenta cobrada correctamente.';
+            if ($vueltoC > 0) {
+                $mensaje .= ' Vuelto: S/ ' . number_format($vueltoC / 100, 2) . '.';
+            }
+
+            return redirect()->route('salon.index')->with('success', $mensaje);
+        });
+    }
+
+    private function centimos(float|int|string $valor): int
+    {
+        return (int) round(((float) $valor) * 100);
+    }
+}
