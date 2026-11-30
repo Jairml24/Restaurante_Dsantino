@@ -1,7 +1,7 @@
 <script setup>
     import { ref, computed } from "vue";
     import { Link, router, useForm, usePoll } from "@inertiajs/vue3";
-    import { ArrowLeft, Minus, Plus, Trash2, MessageSquare, Send, Receipt, RotateCcw, Wallet } from "lucide-vue-next";
+    import { ArrowLeft, Minus, Plus, Trash2, MessageSquare, Send, Receipt, RotateCcw, Wallet ,Printer} from "lucide-vue-next";
     import CobroModal from "./Partials/CobroModal.vue";
     import AppLayout from "@/Layouts/AppLayout.vue";
     import VButton from "@/Components/VButton.vue";
@@ -146,6 +146,10 @@
             onStart: () => (cambiandoEstado.value = true),
             onFinish: () => (cambiandoEstado.value = false),
         });
+    }
+
+    function imprimirPrecuenta() {
+        window.open(route("tickets.precuenta", props.cuenta.id), "_blank");
     }
 
     const mostrarCobro = ref(false);
@@ -363,6 +367,15 @@
 
                         <div v-if="items.length" class="mt-2 grid gap-2">
                             <VButton
+                                v-if="can('salon.pedido')"
+                                variant="secondary"
+                                class="inline-flex w-full items-center justify-center gap-2"
+                                @click="imprimirPrecuenta"
+                            >
+                                <Printer :size="16" /> Imprimir pre-cuenta
+                            </VButton>
+                            
+                            <VButton
                                 v-if="cuenta.estado === 'abierta' && can('salon.pedido')"
                                 variant="secondary"
                                 class="inline-flex w-full items-center justify-center gap-2"
@@ -400,6 +413,9 @@
             v-model="mostrarCobro"
             :cuenta-id="cuenta.id"
             :total="total"
+            :items="items"
+            :mesa="cuenta.mesa"
+            :sala="cuenta.sala"
             :medios="medios"
             :turno-abierto="turnoAbierto"
         />

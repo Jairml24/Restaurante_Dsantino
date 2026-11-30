@@ -15,6 +15,8 @@ use App\Models\Producto;
 use App\Models\MedioPago;
 use App\Models\Pago;
 use App\Models\TurnoCaja;
+use App\Models\Comprobante;
+use App\Models\SerieComprobante;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -329,16 +331,30 @@ class SalonController extends Controller
             return back()->with('error', 'Abre tu turno de caja para poder cobrar.');
         }
 
+        $tipoSolicitado = $request->input('tipo_solicitado', 'ticket');
+
         $datos = $request->validate([
             'pagos' => ['required', 'array', 'min:1', 'max:10'],
             'pagos.*.medio_pago_id' => ['required', Rule::exists('medios_pago', 'id')->where('activo', true)],
             'pagos.*.monto' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
             'pagos.*.recibido' => ['nullable', 'numeric', 'decimal:0,2', 'max:99999999.99'],
+            'cliente' => ['nullable', 'string', 'max:150'],
+            'tipo_solicitado' => ['required', 'in:ticket,boleta,factura'],
+            'documento' => match ($tipoSolicitado) {
+                'factura' => ['required', 'digits:11'],
+                'boleta' => ['nullable', 'digits:8'],
+                default => ['nullable'],
+            },
+            'telefono' => ['nullable', 'string', 'max:20'],
         ], [], [
             'pagos' => 'pagos',
             'pagos.*.medio_pago_id' => 'medio de pago',
             'pagos.*.monto' => 'monto',
             'pagos.*.recibido' => 'monto recibido',
+            'cliente' => 'cliente',
+            'tipo_solicitado' => 'tipo de comprobante',
+            'documento' => $tipoSolicitado === 'factura' ? 'RUC' : 'DNI',
+            'telefono' => 'teléfono',
         ]);
 
         return DB::transaction(function () use ($request, $cuenta, $datos, $turno) {
@@ -395,6 +411,30 @@ class SalonController extends Controller
                 );
             }
 
+                        // Serie del año: se llama como el año y el correlativo vuelve a 1 cada año.
+            // Va ANTES de escribir nada: un return dentro de la transacción confirmaría lo ya escrito.
+            $anio = (string) now()->year;
+
+            // Si es el primer cobro del año, crea la serie (si dos cobros coinciden, uno la ignora)
+            DB::table('series_comprobante')->insertOrIgnore([
+                'tipo' => 'recibo',
+                'serie' => $anio,
+                'siguiente_numero' => 1,
+                'activo' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // Se bloquea la serie para que el correlativo no se repita ni se salte
+            $serie = SerieComprobante::where('tipo', 'recibo')
+                ->where('serie', $anio)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$serie) {
+                return back()->with('error', 'No hay una serie de recibos activa. Configúrala antes de cobrar.');
+            }
+
             foreach ($pagos as $pago) {
                 Pago::create([
                     ...$pago,
@@ -410,13 +450,63 @@ class SalonController extends Controller
                 'pagada_at' => now(),
             ]);
 
+            $numero = $serie->siguiente_numero;
+            $serie->update(['siguiente_numero' => $numero + 1]);
+
+            $comprobante = Comprobante::create([
+                'cuenta_id' => $cuenta->id,
+                'turno_id' => $turno->id,
+                'user_id' => $request->user()->id,
+                'tipo' => $serie->tipo,
+                'serie' => $serie->serie,
+                'numero' => $numero,
+                'total' => $totalC / 100,
+                'cliente' => trim((string) ($datos['cliente'] ?? '')) ?: null,
+                'tipo_solicitado' => $datos['tipo_solicitado'],
+                'documento' => $datos['tipo_solicitado'] === 'ticket' ? null : ($datos['documento'] ?? null),
+                'telefono' => $datos['tipo_solicitado'] === 'ticket'
+                    ? null
+                    : (trim((string) ($datos['telefono'] ?? '')) ?: null),
+                'estado' => 'emitido',
+            ]);
+
             $mensaje = 'Cuenta cobrada correctamente.';
             if ($vueltoC > 0) {
                 $mensaje .= ' Vuelto: S/ ' . number_format($vueltoC / 100, 2) . '.';
             }
 
-            return redirect()->route('salon.index')->with('success', $mensaje);
+            return redirect()->route('salon.comprobante', $comprobante)->with('success', $mensaje);
         });
+    }
+
+    public function comprobante(Comprobante $comprobante): Response
+    {
+        $comprobante->load(['cuenta.mesa.sala', 'cuenta.pagos.medioPago']);
+        $cuenta = $comprobante->cuenta;
+
+        return Inertia::render('Salon/Comprobante', [
+            'comprobante' => [
+                'id' => $comprobante->id,
+                'numero' => $comprobante->numero_completo,
+                'total' => $comprobante->total,
+                'cliente' => $comprobante->cliente,
+                'estado' => $comprobante->estado,
+                'fecha' => $comprobante->created_at->format('d/m/Y H:i'),
+                'mesa' => $cuenta->mesa?->nombre,
+                'sala' => $cuenta->mesa?->sala?->nombre,
+                'vuelto' => round((float) $cuenta->pagos->sum('vuelto'), 2),
+                'pagos' => $cuenta->pagos->map(fn($p) => [
+                    'id' => $p->id,
+                    'medio' => $p->medioPago->nombre,
+                    'monto' => $p->monto,
+                    'recibido' => $p->monto_recibido,
+                    'vuelto' => $p->vuelto,
+                ])->values(),
+                'tipo_solicitado' => $comprobante->tipo_solicitado,
+                'documento' => $comprobante->documento,
+                'telefono' => $comprobante->telefono,
+            ],
+        ]);
     }
 
     private function centimos(float|int|string $valor): int

@@ -66,4 +66,14 @@ class Cuenta extends Model
 
         return ($centimos + (int) round((float) $this->costo_envio * 100)) / 100;
     }
+
+    public function pagos(): HasMany
+    {
+        return $this->hasMany(Pago::class);
+    }
+
+    public function comprobantes(): HasMany
+    {
+        return $this->hasMany(Comprobante::class);
+    }
 }

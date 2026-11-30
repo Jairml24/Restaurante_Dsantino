@@ -10,6 +10,7 @@ use App\Http\Controllers\MedioPagoController;
 use App\Http\Controllers\ProductoController;
 use App\Http\Controllers\CajaController;
 use App\Http\Controllers\SalonController;
+use App\Http\Controllers\TicketController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -147,6 +148,14 @@ Route::middleware('auth')->group(function () {
         ->name('salon.reabrir')->middleware('can:salon.pedido');
     Route::post('/salon/cuentas/{cuenta}/cobrar', [SalonController::class, 'cobrar'])
         ->name('salon.cobrar')->middleware('can:salon.cobrar');
+
+        // Recibo y tickets
+    Route::get('/salon/comprobantes/{comprobante}', [SalonController::class, 'comprobante'])
+        ->name('salon.comprobante')->middleware('can:salon.cobrar');
+    Route::get('/comprobantes/{comprobante}/ticket', [TicketController::class, 'comprobante'])
+        ->name('tickets.comprobante')->middleware('can:salon.cobrar');
+    Route::get('/salon/cuentas/{cuenta}/precuenta', [TicketController::class, 'precuenta'])
+        ->name('tickets.precuenta')->middleware('can:salon.pedido');    
 });
 
 require __DIR__ . '/auth.php';

@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(RolesPermisosSeeder::class);
         $this->call(MediosPagoSeeder::class);
+        $this->call(SeriesComprobanteSeeder::class);
 
         // La contraseña solo se asigna al crearlo: volver a sembrar no la restablece
         $admin = User::firstOrCreate(
