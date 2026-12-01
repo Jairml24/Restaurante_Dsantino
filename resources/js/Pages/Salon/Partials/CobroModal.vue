@@ -1,7 +1,7 @@
 <script setup>
     import { ref, computed, watch } from "vue";
     import { router } from "@inertiajs/vue3";
-    import { Plus, Trash2 } from "lucide-vue-next";
+    import { Check, Minus, Plus, Trash2 } from "lucide-vue-next";
     import VButton from "@/Components/VButton.vue";
     import VInput from "@/Components/VInput.vue";
     import VSelect from "@/Components/VSelect.vue";
@@ -10,8 +10,10 @@
     const props = defineProps({
         modelValue: { type: Boolean, default: false },
         cuentaId: { type: Number, required: true },
-        total: { type: Number, required: true },
-        items: { type: Array, default: () => [] },
+        total: { type: Number, required: true }, // saldo pendiente de la cuenta
+        pagado: { type: Number, default: 0 }, // lo ya cobrado en esta cuenta
+        items: { type: Array, default: () => [] }, // platos pendientes de cobro
+        itemsPagados: { type: Array, default: () => [] }, // platos ya cobrados (bloqueados)
         mesa: { type: String, default: "" },
         sala: { type: String, default: "" },
         medios: { type: Array, default: () => [] },
@@ -29,6 +31,69 @@
 
     const unidades = computed(() => props.items.reduce((n, i) => n + i.cantidad, 0));
     const detalleAbierto = ref(false); // solo se usa en celular
+
+    // ---------- Forma de cobro: toda la cuenta, por platos o por monto ----------
+    const modos = [
+        { valor: "toda", etiqueta: "Toda la cuenta" },
+        { valor: "platos", etiqueta: "Por platos" },
+        { valor: "monto", etiqueta: "Por monto" },
+    ];
+
+    const modo = ref("toda");
+    const seleccion = ref({}); // id del plato => unidades elegidas
+    const montoParcial = ref("");
+
+    const saldoC = computed(() => aCent(props.total));
+
+    // Por platos
+    const cantSel = (i) => seleccion.value[i.id] ?? 0;
+
+    function alternarPlato(i) {
+        seleccion.value = { ...seleccion.value, [i.id]: cantSel(i) > 0 ? 0 : i.cantidad };
+    }
+
+    function cambiarCant(i, delta) {
+        const n = Math.min(i.cantidad, Math.max(0, cantSel(i) + delta));
+        seleccion.value = { ...seleccion.value, [i.id]: n };
+    }
+
+    function elegirTodos() {
+        seleccion.value = Object.fromEntries(props.items.map((i) => [i.id, i.cantidad]));
+    }
+
+    function limpiarSeleccion() {
+        seleccion.value = {};
+    }
+
+    const seleccionadoC = computed(() =>
+        props.items.reduce((n, i) => n + aCent(i.precio_unitario) * cantSel(i), 0)
+    );
+    const hayPlatosElegidos = computed(() => props.items.some((i) => cantSel(i) > 0));
+
+    // Por monto: partes iguales; la última parte paga lo que quede (incluye el céntimo sobrante)
+    const partes = [2, 3, 4];
+    const parteC = (n) => Math.floor(saldoC.value / n);
+
+    function dividir(n) {
+        montoParcial.value = (parteC(n) / 100).toFixed(2);
+    }
+
+    function cobrarResto() {
+        montoParcial.value = (saldoC.value / 100).toFixed(2);
+    }
+
+    // Lo que se cobra ahora
+    const cobrarC = computed(() => {
+        if (modo.value === "platos") return seleccionadoC.value;
+        if (modo.value === "monto") return aCent(montoParcial.value);
+        return saldoC.value;
+    });
+
+    const montoValido = computed(() => {
+        if (modo.value === "platos") return hayPlatosElegidos.value && cobrarC.value <= saldoC.value;
+        if (modo.value === "monto") return cobrarC.value > 0 && cobrarC.value <= saldoC.value;
+        return cobrarC.value > 0;
+    });
 
     // ---------- Comprobante solicitado ----------
     const tipos = [
@@ -64,6 +129,9 @@
 
     function iniciar() {
         const efectivo = props.medios.find((m) => m.es_efectivo) ?? props.medios[0];
+        modo.value = "toda";
+        seleccion.value = {};
+        montoParcial.value = "";
         lineas.value = [
             { medio: efectivo ? String(efectivo.id) : "", monto: Number(props.total).toFixed(2), recibido: "" },
         ];
@@ -80,9 +148,19 @@
         (abierto) => abierto && iniciar()
     );
 
-    const totalC = computed(() => aCent(props.total));
+    // Al cambiar de forma de cobro se limpia lo elegido
+    watch(modo, () => {
+        seleccion.value = {};
+        montoParcial.value = "";
+    });
+
+    // Con una sola línea de pago, su monto sigue a lo que se cobra
+    watch(cobrarC, (c) => {
+        if (lineas.value.length === 1) lineas.value[0].monto = c > 0 ? (c / 100).toFixed(2) : "";
+    });
+
     const pagadoC = computed(() => lineas.value.reduce((n, l) => n + aCent(l.monto), 0));
-    const faltaC = computed(() => totalC.value - pagadoC.value);
+    const faltaC = computed(() => cobrarC.value - pagadoC.value);
 
     // Efectivo recibido: vacío = recibió justo el monto
     const recibidoC = (l) => (l.recibido === "" ? aCent(l.monto) : aCent(l.recibido));
@@ -96,6 +174,7 @@
         () =>
             props.turnoAbierto &&
             !procesando.value &&
+            montoValido.value &&
             lineas.value.length > 0 &&
             faltaC.value === 0 &&
             lineas.value.every(lineaValida) &&
@@ -138,25 +217,34 @@
 
         const conDatos = tipo.value !== "ticket";
 
-        router.post(
-            route("salon.cobrar", props.cuentaId),
-            {
-                pagos: lineas.value.map((l) => ({
-                    medio_pago_id: l.medio,
-                    monto: String(l.monto).replace(",", "."),
-                    recibido: esEfectivo(l) && l.recibido !== "" ? String(l.recibido).replace(",", ".") : null,
-                })),
-                cliente: cliente.value.trim() || null,
-                tipo_solicitado: tipo.value,
-                documento: conDatos ? documento.value || null : null,
-                telefono: conDatos ? telefono.value.trim() || null : null,
-            },
-            {
-                preserveScroll: true,
-                onError: (errores) => (errorMsg.value = Object.values(errores)[0] ?? "No se pudo cobrar."),
-                onFinish: () => (procesando.value = false),
-            }
-        );
+        const datos = {
+            modo: modo.value,
+            pagos: lineas.value.map((l) => ({
+                medio_pago_id: l.medio,
+                monto: String(l.monto).replace(",", "."),
+                recibido: esEfectivo(l) && l.recibido !== "" ? String(l.recibido).replace(",", ".") : null,
+            })),
+            cliente: cliente.value.trim() || null,
+            tipo_solicitado: tipo.value,
+            documento: conDatos ? documento.value || null : null,
+            telefono: conDatos ? telefono.value.trim() || null : null,
+        };
+
+        if (modo.value === "platos") {
+            datos.items = props.items
+                .filter((i) => cantSel(i) > 0)
+                .map((i) => ({ id: i.id, cantidad: cantSel(i) }));
+        }
+
+        if (modo.value === "monto") {
+            datos.monto = String(montoParcial.value).replace(",", ".");
+        }
+
+        router.post(route("salon.cobrar", props.cuentaId), datos, {
+            preserveScroll: true,
+            onError: (errores) => (errorMsg.value = Object.values(errores)[0] ?? "No se pudo cobrar."),
+            onFinish: () => (procesando.value = false),
+        });
     }
 </script>
 
@@ -175,6 +263,24 @@
                 No tienes un turno de caja abierto. Ábrelo en <b>Caja → Turno actual</b> para poder cobrar.
             </p>
 
+            <!-- Forma de cobro -->
+            <div class="grid grid-cols-3 gap-2">
+                <button
+                    v-for="m in modos"
+                    :key="m.valor"
+                    type="button"
+                    class="rounded-xl border-2 py-2 text-sm font-bold transition"
+                    :class="
+                        modo === m.valor
+                            ? 'border-primary-600 bg-primary-50 text-primary-700'
+                            : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
+                    "
+                    @click="modo = m.valor"
+                >
+                    {{ m.etiqueta }}
+                </button>
+            </div>
+
             <div class="grid gap-5 lg:grid-cols-[320px_1fr]">
                 <!-- ============ Izquierda: la cuenta ============ -->
                 <aside class="space-y-3 lg:sticky lg:top-0 lg:self-start">
@@ -187,6 +293,7 @@
                                 <p class="truncate text-lg font-extrabold text-gray-900">Mesa {{ mesa }}</p>
                             </div>
                             <button
+                                v-if="modo !== 'platos'"
                                 type="button"
                                 class="shrink-0 text-xs font-semibold text-primary-700 underline lg:hidden"
                                 @click="detalleAbierto = !detalleAbierto"
@@ -195,25 +302,109 @@
                             </button>
                         </div>
 
+                        <div v-if="modo === 'platos'" class="mt-2 flex gap-3 text-xs font-semibold">
+                            <button type="button" class="text-primary-700 underline" @click="elegirTodos">
+                                Elegir todos
+                            </button>
+                            <button type="button" class="text-gray-600 underline" @click="limpiarSeleccion">
+                                Limpiar
+                            </button>
+                        </div>
+
                         <ul
-                            class="mt-3 max-h-64 divide-y divide-gray-200 overflow-y-auto text-sm lg:block"
-                            :class="detalleAbierto ? 'block' : 'hidden'"
+                            class="mt-3 divide-y divide-gray-200 overflow-y-auto text-sm lg:block"
+                            :class="[
+                                modo === 'platos' ? 'max-h-80' : 'max-h-64',
+                                detalleAbierto || modo === 'platos' ? 'block' : 'hidden',
+                            ]"
                         >
-                            <li v-for="i in items" :key="i.id" class="flex justify-between gap-3 py-1.5">
-                                <span class="min-w-0 text-gray-800"><b>{{ i.cantidad }}×</b> {{ i.nombre }}</span>
-                                <span class="shrink-0 font-semibold text-gray-900">{{ soles(aCent(i.subtotal)) }}</span>
+                            <!-- Pendientes de cobro -->
+                            <li v-for="i in items" :key="i.id" class="py-1.5">
+                                <div class="flex items-start justify-between gap-3">
+                                    <label
+                                        v-if="modo === 'platos'"
+                                        class="flex min-w-0 flex-1 cursor-pointer items-start gap-2"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            class="mt-0.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                                            :checked="cantSel(i) > 0"
+                                            @change="alternarPlato(i)"
+                                        />
+                                        <span class="min-w-0 text-gray-800"><b>{{ i.cantidad }}×</b> {{ i.nombre }}</span>
+                                    </label>
+                                    <span v-else class="min-w-0 text-gray-800"><b>{{ i.cantidad }}×</b> {{ i.nombre }}</span>
+                                    <span class="shrink-0 font-semibold text-gray-900">{{ soles(aCent(i.subtotal)) }}</span>
+                                </div>
+
+                                <!-- Varias unidades: se elige cuántas se cobran -->
+                                <div
+                                    v-if="modo === 'platos' && i.cantidad > 1 && cantSel(i) > 0"
+                                    class="mt-1 flex items-center gap-2 pl-6"
+                                >
+                                    <button
+                                        type="button"
+                                        class="flex h-7 w-7 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 active:bg-gray-100"
+                                        @click="cambiarCant(i, -1)"
+                                    >
+                                        <Minus :size="14" />
+                                    </button>
+                                    <span class="text-xs font-semibold text-gray-700">{{ cantSel(i) }} de {{ i.cantidad }}</span>
+                                    <button
+                                        type="button"
+                                        class="flex h-7 w-7 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 active:bg-gray-100 disabled:opacity-40"
+                                        :disabled="cantSel(i) >= i.cantidad"
+                                        @click="cambiarCant(i, 1)"
+                                    >
+                                        <Plus :size="14" />
+                                    </button>
+                                </div>
+                            </li>
+
+                            <!-- Ya cobrados: bloqueados -->
+                            <li
+                                v-for="p in itemsPagados"
+                                :key="`p-${p.id}`"
+                                class="flex items-start justify-between gap-3 py-1.5 text-gray-400"
+                            >
+                                <span class="flex min-w-0 items-start gap-2">
+                                    <Check :size="14" class="mt-0.5 shrink-0 text-emerald-500" />
+                                    <span class="min-w-0">
+                                        <b>{{ p.cantidad }}×</b> {{ p.nombre }}
+                                        <span class="block text-[11px]">Pagado · {{ p.comprobante }}</span>
+                                    </span>
+                                </span>
+                                <span class="shrink-0 font-semibold">{{ soles(aCent(p.subtotal)) }}</span>
                             </li>
                         </ul>
                     </div>
 
                     <div class="flex items-center justify-between rounded-2xl bg-gray-900 px-4 py-3 text-white">
                         <span class="text-sm font-medium opacity-80">Total a cobrar</span>
-                        <span class="text-2xl font-extrabold">{{ soles(totalC) }}</span>
+                        <span class="text-2xl font-extrabold">{{ soles(cobrarC) }}</span>
+                    </div>
+
+                    <div
+                        v-if="pagado > 0 || modo !== 'toda'"
+                        class="space-y-1 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm"
+                    >
+                        <div v-if="pagado > 0" class="flex justify-between text-gray-600">
+                            <span>Ya pagado antes</span>
+                            <span class="font-semibold">{{ soles(aCent(pagado)) }}</span>
+                        </div>
+                        <div class="flex justify-between text-gray-600">
+                            <span>Saldo de la cuenta</span>
+                            <span class="font-semibold">{{ soles(saldoC) }}</span>
+                        </div>
+                        <div v-if="modo !== 'toda'" class="flex justify-between font-semibold text-gray-800">
+                            <span>Quedará pendiente</span>
+                            <span>{{ soles(Math.max(0, saldoC - cobrarC)) }}</span>
+                        </div>
                     </div>
 
                     <div class="space-y-1 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm">
                         <div class="flex justify-between text-gray-600">
-                            <span>Pagado</span>
+                            <span>Pagado ahora</span>
                             <span class="font-semibold">{{ soles(pagadoC) }}</span>
                         </div>
                         <div class="flex justify-between font-semibold">
@@ -234,6 +425,54 @@
 
                 <!-- ============ Derecha: pasos ============ -->
                 <div class="space-y-4">
+                    <!-- Por monto: cuánto paga esta persona -->
+                    <section v-if="modo === 'monto'" class="rounded-2xl border border-gray-200 bg-white p-4">
+                        <h3 class="mb-3 text-sm font-bold text-gray-800">Monto a cobrar</h3>
+
+                        <VInput
+                            label="Monto (S/)"
+                            name="monto-parcial"
+                            type="text"
+                            inputmode="decimal"
+                            placeholder="0.00"
+                            v-model="montoParcial"
+                        />
+
+                        <div class="mt-3 flex flex-wrap gap-1.5">
+                            <button
+                                v-for="n in partes"
+                                :key="n"
+                                type="button"
+                                class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 active:bg-gray-100"
+                                @click="dividir(n)"
+                            >
+                                ÷{{ n }} · {{ soles(parteC(n)) }}
+                            </button>
+                            <button
+                                type="button"
+                                class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 active:bg-gray-100"
+                                @click="cobrarResto"
+                            >
+                                Todo el saldo
+                            </button>
+                        </div>
+
+                        <p v-if="cobrarC > saldoC" class="mt-2 text-xs font-semibold text-red-600">
+                            El monto supera el saldo de la cuenta ({{ soles(saldoC) }}).
+                        </p>
+                        <p v-else class="mt-2 text-xs text-gray-500">
+                            Al dividir, la última persona paga lo que quede (incluye el céntimo sobrante).
+                        </p>
+                    </section>
+
+                    <!-- Por platos: ayuda -->
+                    <p
+                        v-if="modo === 'platos' && !hayPlatosElegidos"
+                        class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-sm text-gray-600"
+                    >
+                        Marca a la izquierda los platos que paga esta persona.
+                    </p>
+
                     <!-- 1. Comprobante -->
                     <section class="rounded-2xl border border-gray-200 bg-white p-4">
                         <h3 class="mb-3 flex items-center gap-2 text-sm font-bold text-gray-800">
@@ -386,7 +625,7 @@
         <template #footer>
             <VButton variant="secondary" @click="emit('update:modelValue', false)">Cancelar</VButton>
             <VButton variant="success" :disabled="!puedeCobrar" @click="cobrar">
-                Cobrar {{ soles(totalC) }}
+                Cobrar {{ soles(cobrarC) }}
             </VButton>
         </template>
     </VModal>

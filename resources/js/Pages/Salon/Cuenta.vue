@@ -18,13 +18,14 @@
         carta: { type: Array, default: () => [] },
         medios: { type: Array, default: () => [] },
         turnoAbierto: { type: Boolean, default: false },
+        itemsPagados: { type: Array, default: () => [] },
     });
 
     const { can } = usePermisos();
     const puedePedir = computed(() => can("salon.pedido") && props.cuenta.estado === "abierta");
 
     // Ve lo que agregan los demás (mozo, cajero) sin recargar
-    usePoll(5000, { only: ["cuenta", "items", "total", "carta"] });
+    usePoll(5000, { only: ["cuenta", "items", "itemsPagados", "total", "carta"] });
 
     const soles = (n) => `S/ ${Number(n ?? 0).toFixed(2)}`;
 
@@ -184,9 +185,14 @@
                         #{{ cuenta.id }} · {{ cuenta.mozo }} · {{ cuenta.abierta_at }}
                     </p>
                 </div>
-                <div class="text-right">
-                    <p class="text-xs font-medium text-gray-500">Total</p>
+                 <div class="text-right">
+                    <p class="text-xs font-medium text-gray-500">
+                        {{ cuenta.pagado > 0 ? "Saldo por cobrar" : "Total" }}
+                    </p>
                     <p class="text-2xl font-extrabold text-gray-900">{{ soles(total) }}</p>
+                    <p v-if="cuenta.pagado > 0" class="text-xs font-semibold text-emerald-700">
+                        Ya pagado {{ soles(cuenta.pagado) }}
+                    </p>
                 </div>
             </div>
 
@@ -413,7 +419,9 @@
             v-model="mostrarCobro"
             :cuenta-id="cuenta.id"
             :total="total"
+            :pagado="cuenta.pagado"
             :items="items"
+            :items-pagados="itemsPagados"
             :mesa="cuenta.mesa"
             :sala="cuenta.sala"
             :medios="medios"

@@ -93,8 +93,10 @@ class SalonController extends Controller
 
         $cuenta->load(['mesa.sala', 'user:id,name']);
 
+        // Solo lo pendiente de cobro: lo ya cobrado sale de este listado
         $items = $cuenta->items()
             ->where('estado', '!=', 'anulado')
+            ->whereNull('comprobante_id')
             ->orderBy('id')
             ->get()
             ->map(fn(CuentaItem $i) => [
@@ -106,6 +108,24 @@ class SalonController extends Controller
                 'estado' => $i->estado,
                 'subtotal' => round((float) $i->precio_unitario * $i->cantidad, 2),
             ]);
+
+        // Platos ya cobrados (bloqueados): solo se muestran en el modal de cobro
+        $itemsPagados = $cuenta->items()
+            ->where('estado', '!=', 'anulado')
+            ->whereNotNull('comprobante_id')
+            ->with('comprobante:id,serie,numero')
+            ->orderBy('id')
+            ->get()
+            ->map(fn(CuentaItem $i) => [
+                'id' => $i->id,
+                'nombre' => $i->nombre,
+                'cantidad' => $i->cantidad,
+                'subtotal' => round((float) $i->precio_unitario * $i->cantidad, 2),
+                'comprobante' => $i->comprobante?->numero_completo,
+            ]);
+
+        $pagadoC = $cuenta->cobradoCentimos();
+        $saldoC = $this->centimos($cuenta->calcularTotal()) - $pagadoC;
 
         $carta = Categoria::where('activo', true)
             ->orderBy('orden')->orderBy('nombre')
@@ -144,9 +164,11 @@ class SalonController extends Controller
                 'sala' => $cuenta->mesa?->sala?->nombre,
                 'mozo' => $cuenta->user->name,
                 'abierta_at' => $cuenta->abierta_at->format('d/m/Y H:i'),
+                'pagado' => $pagadoC / 100,
             ],
             'items' => $items,
-            'total' => round($items->sum('subtotal'), 2),
+            'itemsPagados' => $itemsPagados,
+            'total' => $saldoC / 100, // saldo pendiente
             'carta' => $carta,
             'medios' => $medios,
             'turnoAbierto' => $turnoAbierto,
@@ -175,11 +197,12 @@ class SalonController extends Controller
             // Se bloquea la cuenta: peticiones simultáneas se procesan una por una
             Cuenta::whereKey($cuenta->id)->lockForUpdate()->first();
 
-            // Si ya hay una línea sin enviar del mismo producto y sin nota, se suma a esa
+            // Si ya hay una línea sin enviar del mismo producto, sin nota y sin cobrar, se suma a esa
             $item = $cuenta->items()
                 ->where('producto_id', $producto->id)
                 ->where('estado', 'pendiente')
                 ->whereNull('observacion')
+                ->whereNull('comprobante_id')
                 ->lockForUpdate()
                 ->first();
 
@@ -213,6 +236,10 @@ class SalonController extends Controller
 
         abort_unless($item->cuenta_id === $cuenta->id, 404);
 
+        if ($item->comprobante_id !== null) {
+            return back()->with('error', 'Ese producto ya fue cobrado y no se puede modificar.');
+        }
+
         if ($item->estado !== 'pendiente') {
             return back()->with('error', 'Ese producto ya se envió a cocina y no se puede modificar.');
         }
@@ -238,6 +265,10 @@ class SalonController extends Controller
         }
 
         abort_unless($item->cuenta_id === $cuenta->id, 404);
+
+        if ($item->comprobante_id !== null) {
+            return back()->with('error', 'Ese producto ya fue cobrado y no se puede quitar.');
+        }
 
         if ($item->estado !== 'pendiente') {
             return back()->with('error', 'Ese producto ya se envió a cocina: no se puede quitar desde aquí.');
@@ -332,8 +363,17 @@ class SalonController extends Controller
         }
 
         $tipoSolicitado = $request->input('tipo_solicitado', 'ticket');
+        $modoPedido = $request->input('modo', 'toda');
 
         $datos = $request->validate([
+            'modo' => ['required', 'in:toda,platos,monto'],
+            'items' => [Rule::requiredIf($modoPedido === 'platos'), 'nullable', 'array', 'max:200'],
+            'items.*.id' => ['required', 'integer'],
+            'items.*.cantidad' => ['required', 'integer', 'min:1', 'max:99'],
+            'monto' => [
+                Rule::requiredIf($modoPedido === 'monto'),
+                'nullable', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99',
+            ],
             'pagos' => ['required', 'array', 'min:1', 'max:10'],
             'pagos.*.medio_pago_id' => ['required', Rule::exists('medios_pago', 'id')->where('activo', true)],
             'pagos.*.monto' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
@@ -347,6 +387,9 @@ class SalonController extends Controller
             },
             'telefono' => ['nullable', 'string', 'max:20'],
         ], [], [
+            'modo' => 'forma de cobro',
+            'items' => 'platos',
+            'monto' => 'monto a cobrar',
             'pagos' => 'pagos',
             'pagos.*.medio_pago_id' => 'medio de pago',
             'pagos.*.monto' => 'monto',
@@ -358,6 +401,8 @@ class SalonController extends Controller
         ]);
 
         return DB::transaction(function () use ($request, $cuenta, $datos, $turno) {
+            $modo = $datos['modo'];
+
             // Se bloquea la cuenta: dos cobros a la vez no pueden pasar
             $cuenta = Cuenta::lockForUpdate()->findOrFail($cuenta->id);
 
@@ -365,10 +410,62 @@ class SalonController extends Controller
                 return redirect()->route('salon.index')->with('error', 'Esa cuenta ya fue cobrada o anulada.');
             }
 
-            $totalC = $this->centimos($cuenta->calcularTotal());
+            // Platos aún sin cobrar (bloqueados: dos cobros no pueden tomar el mismo plato)
+            $pendientes = $cuenta->items()
+                ->where('estado', '!=', 'anulado')
+                ->whereNull('comprobante_id')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
-            if ($totalC <= 0) {
-                return back()->with('error', 'La cuenta no tiene productos.');
+            $totalCuentaC = $this->centimos($cuenta->calcularTotal());
+            $saldoC = $totalCuentaC - $cuenta->cobradoCentimos();
+
+            if ($saldoC <= 0) {
+                return back()->with('error', 'La cuenta no tiene nada pendiente de cobro.');
+            }
+
+            // ¿Cuánto se cobra ahora y qué platos entran en este comprobante?
+            $cantidades = []; // id del plato => unidades que se cobran (toda la cuenta y por platos)
+            $cobrarC = 0;
+
+            if ($modo === 'toda') {
+                $cobrarC = $saldoC;
+                foreach ($pendientes as $i) {
+                    $cantidades[$i->id] = $i->cantidad;
+                }
+            } elseif ($modo === 'monto') {
+                $cobrarC = $this->centimos($datos['monto']);
+            } else {
+                foreach ($datos['items'] ?? [] as $sel) {
+                    $item = $pendientes->firstWhere('id', (int) $sel['id']);
+
+                    if (!$item || isset($cantidades[$item->id])) {
+                        return back()->with('error', 'Alguno de los platos elegidos ya se cobró. Revisa la selección.');
+                    }
+
+                    if ((int) $sel['cantidad'] > $item->cantidad) {
+                        return back()->with(
+                            'error',
+                            "Elegiste más unidades de «{$item->nombre}» de las que quedan por cobrar."
+                        );
+                    }
+
+                    $cantidades[$item->id] = (int) $sel['cantidad'];
+                    $cobrarC += $this->centimos($item->precio_unitario) * (int) $sel['cantidad'];
+                }
+            }
+
+            if ($cobrarC <= 0) {
+                return back()->with('error', 'No hay nada que cobrar. Elige platos o indica un monto.');
+            }
+
+            if ($cobrarC > $saldoC) {
+                return back()->with(
+                    'error',
+                    'Lo que intentas cobrar (S/ ' . number_format($cobrarC / 100, 2) .
+                    ') supera el saldo de la cuenta (S/ ' . number_format($saldoC / 100, 2) . ').'
+                );
             }
 
             $efectivoId = MedioPago::where('nombre', MedioPago::EFECTIVO)->value('id');
@@ -404,14 +501,14 @@ class SalonController extends Controller
                 ];
             }
 
-            if ($sumaC !== $totalC) {
+            if ($sumaC !== $cobrarC) {
                 return back()->with(
                     'error',
-                    'Los pagos deben sumar exactamente el total de la cuenta (S/ ' . number_format($totalC / 100, 2) . ').'
+                    'Los pagos deben sumar exactamente lo que se cobra (S/ ' . number_format($cobrarC / 100, 2) . ').'
                 );
             }
 
-                        // Serie del año: se llama como el año y el correlativo vuelve a 1 cada año.
+            // Serie del año: se llama como el año y el correlativo vuelve a 1 cada año.
             // Va ANTES de escribir nada: un return dentro de la transacción confirmaría lo ya escrito.
             $anio = (string) now()->year;
 
@@ -435,21 +532,7 @@ class SalonController extends Controller
                 return back()->with('error', 'No hay una serie de recibos activa. Configúrala antes de cobrar.');
             }
 
-            foreach ($pagos as $pago) {
-                Pago::create([
-                    ...$pago,
-                    'cuenta_id' => $cuenta->id,
-                    'turno_id' => $turno->id,
-                    'user_id' => $request->user()->id,
-                ]);
-            }
-
-            $cuenta->update([
-                'estado' => 'pagada',
-                'total' => $totalC / 100,
-                'pagada_at' => now(),
-            ]);
-
+            // ---------- A partir de aquí solo se escribe ----------
             $numero = $serie->siguiente_numero;
             $serie->update(['siguiente_numero' => $numero + 1]);
 
@@ -460,7 +543,8 @@ class SalonController extends Controller
                 'tipo' => $serie->tipo,
                 'serie' => $serie->serie,
                 'numero' => $numero,
-                'total' => $totalC / 100,
+                'total' => $cobrarC / 100,
+                'modo' => $modo,
                 'cliente' => trim((string) ($datos['cliente'] ?? '')) ?: null,
                 'tipo_solicitado' => $datos['tipo_solicitado'],
                 'documento' => $datos['tipo_solicitado'] === 'ticket' ? null : ($datos['documento'] ?? null),
@@ -470,7 +554,50 @@ class SalonController extends Controller
                 'estado' => 'emitido',
             ]);
 
-            $mensaje = 'Cuenta cobrada correctamente.';
+            foreach ($pagos as $pago) {
+                Pago::create([
+                    ...$pago,
+                    'cuenta_id' => $cuenta->id,
+                    'turno_id' => $turno->id,
+                    'comprobante_id' => $comprobante->id,
+                    'user_id' => $request->user()->id,
+                ]);
+            }
+
+            // Se marcan los platos que cobra este comprobante
+            foreach ($cantidades as $itemId => $cantidad) {
+                $item = $pendientes->firstWhere('id', $itemId);
+
+                if ($cantidad === (int) $item->cantidad) {
+                    $item->update(['comprobante_id' => $comprobante->id]);
+
+                    continue;
+                }
+
+                // Se cobra solo una parte de las unidades: la fila se divide en dos
+                $parte = $item->replicate();
+                $parte->cantidad = $cantidad;
+                $parte->comprobante_id = $comprobante->id;
+                $parte->save();
+
+                $item->update(['cantidad' => $item->cantidad - $cantidad]);
+            }
+
+            // La cuenta se cierra solo cuando el saldo llega a cero
+            $cerrada = $cobrarC === $saldoC;
+
+            if ($cerrada) {
+                $cuenta->update([
+                    'estado' => 'pagada',
+                    'total' => $totalCuentaC / 100,
+                    'pagada_at' => now(),
+                ]);
+            }
+
+            $mensaje = $cerrada
+                ? 'Cuenta cobrada correctamente.'
+                : 'Pago registrado. Saldo pendiente: S/ ' . number_format(($saldoC - $cobrarC) / 100, 2) . '.';
+
             if ($vueltoC > 0) {
                 $mensaje .= ' Vuelto: S/ ' . number_format($vueltoC / 100, 2) . '.';
             }
@@ -481,8 +608,10 @@ class SalonController extends Controller
 
     public function comprobante(Comprobante $comprobante): Response
     {
-        $comprobante->load(['cuenta.mesa.sala', 'cuenta.pagos.medioPago']);
+        $comprobante->load(['cuenta.mesa.sala']);
         $cuenta = $comprobante->cuenta;
+        $pagos = $comprobante->pagosAsociados();
+        $activa = $cuenta->estaActiva();
 
         return Inertia::render('Salon/Comprobante', [
             'comprobante' => [
@@ -494,8 +623,8 @@ class SalonController extends Controller
                 'fecha' => $comprobante->created_at->format('d/m/Y H:i'),
                 'mesa' => $cuenta->mesa?->nombre,
                 'sala' => $cuenta->mesa?->sala?->nombre,
-                'vuelto' => round((float) $cuenta->pagos->sum('vuelto'), 2),
-                'pagos' => $cuenta->pagos->map(fn($p) => [
+                'vuelto' => round((float) $pagos->sum('vuelto'), 2),
+                'pagos' => $pagos->map(fn($p) => [
                     'id' => $p->id,
                     'medio' => $p->medioPago->nombre,
                     'monto' => $p->monto,
@@ -505,6 +634,10 @@ class SalonController extends Controller
                 'tipo_solicitado' => $comprobante->tipo_solicitado,
                 'documento' => $comprobante->documento,
                 'telefono' => $comprobante->telefono,
+                'modo' => $comprobante->modo,
+                'cuenta_id' => $cuenta->id,
+                'cuenta_activa' => $activa,
+                'saldo' => $activa ? $cuenta->saldoCentimos() / 100 : 0,
             ],
         ]);
     }

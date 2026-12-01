@@ -51,6 +51,16 @@
             text-align: center;
         }
 
+        .subtitulo {
+            font-size: 12.5px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            text-align: center;
+            border: 2px solid #000;
+            padding: 2px;
+            margin-top: 4px;
+        }
+
         .numero {
             font-size: 20px;
             font-weight: 900;
@@ -148,8 +158,16 @@
     @if($esComprobante)
         <div class="titulo">RECIBO DE VENTA</div>
         <div class="numero">N° {{ $numero }}</div>
+        @if($modo === 'platos')
+            <div class="subtitulo">PAGO PARCIAL · POR PLATOS</div>
+        @elseif($modo === 'monto')
+            <div class="subtitulo">PAGO A CUENTA · POR MONTO</div>
+        @endif
     @else
         <div class="sello">PRE-CUENTA</div>
+        @if($modo === 'saldo')
+            <div class="subtitulo">SALDO PENDIENTE</div>
+        @endif
     @endif
 
     <div class="doble"></div>
@@ -186,35 +204,58 @@
 
     <div class="linea"></div>
 
-    <table class="items">
-        <thead>
-            <tr>
-                <th class="cant">CANT</th>
-                <th>DESCRIPCIÓN</th>
-                <th class="imp">IMPORTE</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($items as $i)
+    @if($items->isNotEmpty())
+        <table class="items">
+            <thead>
                 <tr>
-                    <td class="cant">{{ $i->cantidad }}</td>
-                    <td>{{ $i->nombre }}</td>
-                    <td class="imp">{{ number_format((float) $i->precio_unitario * $i->cantidad, 2) }}</td>
+                    <th class="cant">CANT</th>
+                    <th>DESCRIPCIÓN</th>
+                    <th class="imp">IMPORTE</th>
                 </tr>
-                @if($i->cantidad > 1)
-                    <tr class="sub">
-                        <td></td>
-                        <td colspan="2">{{ number_format((float) $i->precio_unitario, 2) }} c/u</td>
+            </thead>
+            <tbody>
+                @foreach($items as $i)
+                    <tr>
+                        <td class="cant">{{ $i->cantidad }}</td>
+                        <td>{{ $i->nombre }}</td>
+                        <td class="imp">{{ number_format((float) $i->precio_unitario * $i->cantidad, 2) }}</td>
                     </tr>
-                @endif
-            @endforeach
-        </tbody>
-    </table>
+                    @if($i->cantidad > 1)
+                        <tr class="sub">
+                            <td></td>
+                            <td colspan="2">{{ number_format((float) $i->precio_unitario, 2) }} c/u</td>
+                        </tr>
+                    @endif
+                @endforeach
+            </tbody>
+        </table>
+    @else
+        {{-- Pago por monto: no se detallan platos --}}
+        <div class="c" style="margin: 6px 0;">
+            <div style="font-weight:900">Pago a cuenta</div>
+            @if($totalCuenta !== null)
+                <div class="peq">Total de la cuenta: S/ {{ number_format($totalCuenta, 2) }}</div>
+            @endif
+        </div>
+    @endif
 
     <div class="linea"></div>
 
+    @if($abonos > 0)
+        <table>
+            <tr>
+                <td>Subtotal</td>
+                <td class="r">{{ number_format($subtotal, 2) }}</td>
+            </tr>
+            <tr>
+                <td>{{ $esComprobante ? 'Abonos anteriores' : 'Pagado a cuenta' }}</td>
+                <td class="r">- {{ number_format($abonos, 2) }}</td>
+            </tr>
+        </table>
+    @endif
+
     <div class="total">
-        <span>TOTAL S/</span>
+        <span>{{ $modo === 'saldo' ? 'SALDO S/' : 'TOTAL S/' }}</span>
         <span>{{ number_format($total, 2) }}</span>
     </div>
 

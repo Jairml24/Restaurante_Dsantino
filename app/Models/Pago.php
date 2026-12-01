@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['cuenta_id', 'turno_id', 'medio_pago_id', 'user_id', 'monto', 'monto_recibido', 'vuelto'])]
+#[Fillable(['cuenta_id', 'turno_id', 'comprobante_id', 'medio_pago_id', 'user_id', 'monto', 'monto_recibido', 'vuelto'])]
 class Pago extends Model
 {
     protected function casts(): array
@@ -26,5 +26,10 @@ class Pago extends Model
     public function medioPago(): BelongsTo
     {
         return $this->belongsTo(MedioPago::class, 'medio_pago_id');
+    }
+
+    public function comprobante(): BelongsTo
+    {
+        return $this->belongsTo(Comprobante::class);
     }
 }

@@ -67,6 +67,21 @@ class Cuenta extends Model
         return ($centimos + (int) round((float) $this->costo_envio * 100)) / 100;
     }
 
+    // Lo ya cobrado, en céntimos: suma de los comprobantes no anulados de la cuenta
+    public function cobradoCentimos(): int
+    {
+        return (int) $this->comprobantes()
+            ->where('estado', '!=', 'anulado')
+            ->get()
+            ->sum(fn($c) => (int) round((float) $c->total * 100));
+    }
+
+    // Lo que falta cobrar, en céntimos
+    public function saldoCentimos(): int
+    {
+        return (int) round($this->calcularTotal() * 100) - $this->cobradoCentimos();
+    }
+
     public function pagos(): HasMany
     {
         return $this->hasMany(Pago::class);

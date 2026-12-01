@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'cuenta_id',
     'producto_id',
+    'comprobante_id',
     'nombre',
     'precio_unitario',
     'cantidad',
@@ -34,5 +35,11 @@ class CuentaItem extends Model
     public function producto(): BelongsTo
     {
         return $this->belongsTo(Producto::class);
+    }
+
+    // Comprobante que cobró este plato (null = pendiente de pago)
+    public function comprobante(): BelongsTo
+    {
+        return $this->belongsTo(Comprobante::class);
     }
 }
