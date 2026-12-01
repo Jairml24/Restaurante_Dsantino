@@ -109,4 +109,12 @@ return [
             'cobrar' => 'Cobrar cuentas',
         ],
     ],
+
+    'comprobantes' => [
+        'etiqueta' => 'Tickets emitidos',
+        'permisos' => [
+            'ver' => 'Ver tickets emitidos',
+            'anular' => 'Anular tickets (mientras la caja siga abierta)',
+        ],
+    ],
 ];

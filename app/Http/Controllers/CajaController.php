@@ -89,25 +89,34 @@ class CajaController extends Controller
             'observacion' => ['nullable', 'string', 'max:255'],
         ], [], ['efectivo_contado' => 'efectivo contado', 'observacion' => 'observación']);
 
-        $esperado = $turno->resumen()['esperado'];
-        $contado = round((float) $datos['efectivo_contado'], 2);
-        $diferencia = round($contado - $esperado, 2);
+        return DB::transaction(function () use ($turno, $datos) {
+            // Se bloquea el turno: mientras se calcula el cierre no se puede anular ni cobrar en él
+            $turno = TurnoCaja::lockForUpdate()->findOrFail($turno->id);
 
-        $turno->update([
-            'efectivo_esperado' => $esperado,
-            'efectivo_contado' => $contado,
-            'diferencia' => $diferencia,
-            'observacion' => $datos['observacion'],
-            'cerrado_at' => now(),
-        ]);
+            if ($turno->cerrado_at !== null) {
+                return back()->with('error', 'Este turno ya está cerrado.');
+            }
 
-        $mensaje = match (true) {
-            $diferencia == 0.0 => 'Turno cerrado. La caja cuadra exacto.',
-            $diferencia > 0 => 'Turno cerrado. Sobran S/ ' . number_format($diferencia, 2) . '.',
-            default => 'Turno cerrado. Faltan S/ ' . number_format(abs($diferencia), 2) . '.',
-        };
+            $esperado = $turno->resumen()['esperado'];
+            $contado = round((float) $datos['efectivo_contado'], 2);
+            $diferencia = round($contado - $esperado, 2);
 
-        return back()->with('success', $mensaje);
+            $turno->update([
+                'efectivo_esperado' => $esperado,
+                'efectivo_contado' => $contado,
+                'diferencia' => $diferencia,
+                'observacion' => $datos['observacion'],
+                'cerrado_at' => now(),
+            ]);
+
+            $mensaje = match (true) {
+                $diferencia == 0.0 => 'Turno cerrado. La caja cuadra exacto.',
+                $diferencia > 0 => 'Turno cerrado. Sobran S/ ' . number_format($diferencia, 2) . '.',
+                default => 'Turno cerrado. Faltan S/ ' . number_format(abs($diferencia), 2) . '.',
+            };
+
+            return back()->with('success', $mensaje);
+        });
     }
 
     public function ajustar(Request $request, TurnoCaja $turno): RedirectResponse

@@ -57,6 +57,11 @@ export const navigation = [
                 route: "caja.historial",
                 permiso: "caja.historial",
             },
+            {
+                label: "Tickets emitidos",
+                route: "comprobantes.index",
+                permiso: "comprobantes.ver",
+            },
         ],
     },
     {

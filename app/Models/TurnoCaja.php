@@ -45,9 +45,10 @@ class TurnoCaja extends Model
         return $this->hasMany(MovimientoCaja::class, 'turno_id');
     }
 
+    // Solo pagos vigentes: los de recibos anulados (anulado_at) no cuentan en el arqueo
     public function pagos(): HasMany
     {
-        return $this->hasMany(Pago::class, 'turno_id');
+        return $this->hasMany(Pago::class, 'turno_id')->whereNull('pagos.anulado_at');
     }
 
     /**

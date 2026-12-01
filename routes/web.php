@@ -11,6 +11,7 @@ use App\Http\Controllers\ProductoController;
 use App\Http\Controllers\CajaController;
 use App\Http\Controllers\SalonController;
 use App\Http\Controllers\TicketController;
+use App\Http\Controllers\ComprobanteController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -156,6 +157,12 @@ Route::middleware('auth')->group(function () {
         ->name('tickets.comprobante')->middleware('can:salon.cobrar');
     Route::get('/salon/cuentas/{cuenta}/precuenta', [TicketController::class, 'precuenta'])
         ->name('tickets.precuenta')->middleware('can:salon.pedido');    
+
+            // Tickets emitidos
+    Route::get('/comprobantes', [ComprobanteController::class, 'index'])
+        ->name('comprobantes.index')->middleware('can:comprobantes.ver');
+    Route::post('/comprobantes/{comprobante}/anular', [ComprobanteController::class, 'anular'])
+        ->name('comprobantes.anular')->middleware('can:comprobantes.anular');
 });
 
 require __DIR__ . '/auth.php';

@@ -12,16 +12,18 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'cuenta_id', 'turno_id', 'user_id', 'tipo', 'serie', 'numero',
     'total', 'cliente', 'tipo_solicitado', 'documento', 'telefono',
-    'estado', 'motivo_anulacion', 'modo',
+    'estado', 'motivo_anulacion', 'modo', 'anulado_por', 'anulado_at',
 ])]
 class Comprobante extends Model
 {
     // Modos de cobro: toda | platos | monto
+    // Estados: emitido | anulado
     protected function casts(): array
     {
         return [
             'numero' => 'integer',
             'total' => 'decimal:2',
+            'anulado_at' => 'datetime',
         ];
     }
 
@@ -36,9 +38,22 @@ class Comprobante extends Model
         return $this->belongsTo(Cuenta::class);
     }
 
+    // Caja (turno) en la que se cobró
+    public function turno(): BelongsTo
+    {
+        return $this->belongsTo(TurnoCaja::class, 'turno_id');
+    }
+
+    // Quien cobró
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    // Quien anuló el recibo
+    public function anuladoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'anulado_por');
     }
 
     public function pagos(): HasMany
