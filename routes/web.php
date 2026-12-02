@@ -181,6 +181,8 @@ Route::middleware('auth')->group(function () {
         ->name('delivery.store')->middleware('can:delivery.crear');
     Route::post('/delivery/{cuenta}/cerrar', [DeliveryController::class, 'cerrar'])
         ->name('delivery.cerrar')->middleware('can:delivery.crear');
+    Route::post('/delivery/{cuenta}/estado', [DeliveryController::class, 'estado'])
+        ->name('delivery.estado')->middleware('can:delivery.despachar');
 });
 
 require __DIR__ . '/auth.php';

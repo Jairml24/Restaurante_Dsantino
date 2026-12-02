@@ -130,6 +130,7 @@ return [
         'permisos' => [
             'ver' => 'Ver pedidos de delivery',
             'crear' => 'Crear y cerrar pedidos de delivery',
+            'despachar' => 'Cambiar el estado del pedido (enviado / entregado)',
         ],
     ],
 ];

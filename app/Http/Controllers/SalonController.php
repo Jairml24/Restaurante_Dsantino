@@ -360,6 +360,10 @@ class SalonController extends Controller
 
     public function reabrir(Cuenta $cuenta): RedirectResponse
     {
+        if ($cuenta->tipo === 'delivery' && in_array($cuenta->delivery_estado, ['enviado', 'entregado'], true)) {
+            return back()->with('error', 'El pedido ya salió: no se puede volver a abrir.');
+        }
+
         if ($cuenta->estado !== 'por_cobrar') {
             return back()->with('error', 'Solo se puede reabrir una cuenta por cobrar.');
         }

@@ -23,6 +23,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'cliente',
     'telefono',
     'direccion',
+    'delivery_estado',
+    'delivery_estado_at',
 ])]
 class Cuenta extends Model
 {
@@ -36,6 +38,7 @@ class Cuenta extends Model
             'total' => 'decimal:2',
             'abierta_at' => 'datetime',
             'pagada_at' => 'datetime',
+            'delivery_estado_at' => 'datetime',
         ];
     }
 
