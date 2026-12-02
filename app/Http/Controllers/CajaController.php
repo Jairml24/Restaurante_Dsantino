@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class CajaController extends Controller
@@ -172,11 +173,25 @@ class CajaController extends Controller
             ->first();
     }
 
-    public function historial(): Response
+        public function historial(Request $request): Response
     {
+        $request->validate([
+            'desde' => ['nullable', 'date_format:Y-m-d'],
+            'hasta' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        // Por defecto, solo el día de hoy
+        $desde = Carbon::parse($request->input('desde', now()->toDateString()))->startOfDay();
+        $hasta = Carbon::parse($request->input('hasta', now()->toDateString()))->endOfDay();
+
+        if ($desde->gt($hasta)) {
+            [$desde, $hasta] = [$hasta->copy()->startOfDay(), $desde->copy()->endOfDay()];
+        }
+
         return Inertia::render('Caja/Historial/Index', [
             'turnos' => TurnoCaja::with('user:id,name')
                 ->withSum('pagos', 'monto')
+                ->whereBetween('abierto_at', [$desde, $hasta])
                 ->latest('abierto_at')
                 ->limit(500)
                 ->get()
@@ -192,6 +207,10 @@ class CajaController extends Controller
                     'contado' => $t->efectivo_contado,
                     'diferencia' => $t->diferencia,
                 ]),
+            'filtros' => [
+                'desde' => $desde->toDateString(),
+                'hasta' => $hasta->toDateString(),
+            ],
         ]);
     }
 

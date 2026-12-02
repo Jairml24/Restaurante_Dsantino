@@ -29,6 +29,7 @@
                 <p class="text-sm text-gray-500">
                     Recibo <span class="font-semibold text-gray-800">{{ comprobante.numero }}</span>
                     <template v-if="comprobante.mesa"> · Mesa {{ comprobante.mesa }}</template>
+                    <template v-else-if="comprobante.delivery"> · Delivery</template>
                 </p>
                 <p v-if="etiquetaModo[comprobante.modo]" class="mt-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
                     {{ etiquetaModo[comprobante.modo] }}
@@ -83,10 +84,10 @@
             </VButton>
 
             <Link
-                :href="route('salon.index')"
+                :href="route(comprobante.delivery ? 'delivery.index' : 'salon.index')"
                 class="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
             >
-                <LayoutGrid :size="16" /> Volver al mapa
+                <LayoutGrid :size="16" /> {{ comprobante.delivery ? "Volver a delivery" : "Volver al mapa" }}
             </Link>
         </div>
     </AppLayout>

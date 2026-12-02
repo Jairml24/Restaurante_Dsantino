@@ -22,8 +22,11 @@ class TicketController extends Controller
         $subtotalC = $this->subtotalCentimos($items);
         $totalC = $this->centimos($comprobante->total);
 
+        // El costo de envío (delivery) va en el recibo que cobra toda la cuenta
+        $envioC = $modo === 'toda' ? $this->centimos($cuenta->costo_envio) : 0;
+
         // Si antes se pagó un monto a cuenta, se descuenta de los platos de este recibo
-        $abonosC = $modo === 'monto' ? 0 : max(0, $subtotalC - $totalC);
+        $abonosC = $modo === 'monto' ? 0 : max(0, $subtotalC + $envioC - $totalC);
 
         return view('tickets.ticket', [
             'local' => config('restaurante'),
@@ -39,6 +42,8 @@ class TicketController extends Controller
             'cajero' => $comprobante->user->name,
             'items' => $items,
             'subtotal' => $subtotalC / 100,
+            'envio' => $envioC / 100,
+            'delivery' => $this->datosDelivery($cuenta),
             'abonos' => $abonosC / 100,
             'totalCuenta' => $modo === 'monto' ? $cuenta->calcularTotal() : null,
             'total' => (float) $comprobante->total,
@@ -62,6 +67,7 @@ class TicketController extends Controller
         $pagadoC = $cuenta->cobradoCentimos();
         $saldoC = $this->centimos($cuenta->calcularTotal()) - $pagadoC;
         $subtotalC = $this->subtotalCentimos($items);
+        $envioC = $this->centimos($cuenta->costo_envio);
 
         return view('tickets.ticket', [
             'local' => config('restaurante'),
@@ -70,18 +76,33 @@ class TicketController extends Controller
             'numero' => null,
             'anulado' => false,
             'fecha' => now(),
-            'cliente' => null,
+            'cliente' => $cuenta->cliente,
             'mesa' => $cuenta->mesa?->nombre,
             'sala' => $cuenta->mesa?->sala?->nombre,
             'mozo' => $cuenta->user->name,
             'cajero' => null,
             'items' => $items,
             'subtotal' => $subtotalC / 100,
-            'abonos' => max(0, $subtotalC - $saldoC) / 100,
+            'envio' => $envioC / 100,
+            'delivery' => $this->datosDelivery($cuenta),
+            'abonos' => max(0, $subtotalC + $envioC - $saldoC) / 100,
             'totalCuenta' => null,
             'total' => $saldoC / 100,
             'pagos' => collect(),
         ]);
+    }
+
+    // Datos de entrega: solo si la cuenta es un pedido de delivery
+    private function datosDelivery(Cuenta $cuenta): ?array
+    {
+        if ($cuenta->tipo !== 'delivery') {
+            return null;
+        }
+
+        return [
+            'telefono' => $cuenta->telefono,
+            'direccion' => $cuenta->direccion,
+        ];
     }
 
     // Platos que cobró el comprobante. Los recibos anteriores a la división de cuentas

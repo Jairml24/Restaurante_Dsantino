@@ -4,6 +4,7 @@ import {
     Store,
     Wallet,
     UtensilsCrossed,
+    Truck,
 } from "lucide-vue-next";
 
 // Un link normal:      { label, route, icon, permiso? }
@@ -47,6 +48,7 @@ export const navigation = [
             },
         ],
     },
+        { label: "Delivery", route: "delivery.index", icon: Truck, permiso: "delivery.ver" },
     {
         label: "Caja",
         icon: Wallet,
@@ -61,6 +63,11 @@ export const navigation = [
                 label: "Tickets emitidos",
                 route: "comprobantes.index",
                 permiso: "comprobantes.ver",
+            },
+            {
+                label: "SUNAT",
+                route: "sunat.index",
+                permiso: "sunat.ver",
             },
         ],
     },

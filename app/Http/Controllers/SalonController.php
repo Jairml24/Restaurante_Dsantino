@@ -88,7 +88,7 @@ class SalonController extends Controller
     public function cuenta(Request $request, Cuenta $cuenta): Response|RedirectResponse
     {
         if (!$cuenta->estaActiva()) {
-            return redirect()->route('salon.index')->with('error', 'Esa cuenta ya no está abierta.');
+            return $this->alListado($cuenta, 'Esa cuenta ya no está abierta.');
         }
 
         $cuenta->load(['mesa.sala', 'user:id,name']);
@@ -165,6 +165,13 @@ class SalonController extends Controller
                 'mozo' => $cuenta->user->name,
                 'abierta_at' => $cuenta->abierta_at->format('d/m/Y H:i'),
                 'pagado' => $pagadoC / 100,
+                'tipo' => $cuenta->tipo,
+                'delivery' => $cuenta->tipo === 'delivery' ? [
+                    'cliente' => $cuenta->cliente,
+                    'telefono' => $cuenta->telefono,
+                    'direccion' => $cuenta->direccion,
+                    'costo_envio' => (float) $cuenta->costo_envio,
+                ] : null,
             ],
             'items' => $items,
             'itemsPagados' => $itemsPagados,
@@ -296,11 +303,11 @@ class SalonController extends Controller
         return back()->with('success', 'Pedido enviado a cocina.');
     }
 
-    // Solo se arma el pedido mientras la cuenta está abierta
+        // Solo se arma el pedido mientras la cuenta está abierta
     private function noEditable(Cuenta $cuenta): ?RedirectResponse
     {
         if (!$cuenta->estaActiva()) {
-            return redirect()->route('salon.index')->with('error', 'Esa cuenta ya no está abierta.');
+            return $this->alListado($cuenta, 'Esa cuenta ya no está abierta.');
         }
 
         if ($cuenta->estado !== 'abierta') {
@@ -313,7 +320,7 @@ class SalonController extends Controller
     public function anular(Cuenta $cuenta): RedirectResponse
     {
         if (!$cuenta->estaActiva()) {
-            return redirect()->route('salon.index')->with('error', 'Esa cuenta ya no está abierta.');
+            return $this->alListado($cuenta, 'Esa cuenta ya no está abierta.');
         }
 
         if ($cuenta->items()->exists()) {
@@ -325,11 +332,19 @@ class SalonController extends Controller
             'motivo_anulacion' => 'Abierta por error (sin productos)',
         ]);
 
+        if ($cuenta->tipo === 'delivery') {
+            return redirect()->route('delivery.index')->with('success', 'Pedido de delivery anulado.');
+        }
+
         return redirect()->route('salon.index')->with('success', 'Cuenta anulada. La mesa quedó libre.');
     }
 
     public function pedirCuenta(Cuenta $cuenta): RedirectResponse
     {
+        if ($cuenta->tipo === 'delivery') {
+            return back()->with('error', 'En delivery usa «Cerrar pedido» para pedir los datos de entrega.');
+        }
+
         if ($cuenta->estado !== 'abierta') {
             return back()->with('error', 'La cuenta ya no está abierta para pedir la cuenta.');
         }
@@ -407,7 +422,20 @@ class SalonController extends Controller
             $cuenta = Cuenta::lockForUpdate()->findOrFail($cuenta->id);
 
             if (!$cuenta->estaActiva()) {
-                return redirect()->route('salon.index')->with('error', 'Esa cuenta ya fue cobrada o anulada.');
+                return $this->alListado($cuenta, 'Esa cuenta ya fue cobrada o anulada.');
+            }
+
+            // Delivery: se cobra completo y con un solo medio de pago, ya con los datos de entrega
+            if ($cuenta->tipo === 'delivery') {
+                if (!$cuenta->telefono || !$cuenta->direccion) {
+                    return back()->with('error', 'Cierra el pedido y completa teléfono y dirección antes de cobrar.');
+                }
+
+                if (count($datos['pagos']) > 1) {
+                    return back()->with('error', 'El delivery se paga con un solo medio de pago.');
+                }
+
+                $modo = 'toda';
             }
 
             // Platos aún sin cobrar (bloqueados: dos cobros no pueden tomar el mismo plato)
@@ -636,6 +664,7 @@ class SalonController extends Controller
                 'telefono' => $comprobante->telefono,
                 'modo' => $comprobante->modo,
                 'cuenta_id' => $cuenta->id,
+                'delivery' => $cuenta->tipo === 'delivery',
                 'cuenta_activa' => $activa,
                 'saldo' => $activa ? $cuenta->saldoCentimos() / 100 : 0,
             ],
@@ -645,5 +674,13 @@ class SalonController extends Controller
     private function centimos(float|int|string $valor): int
     {
         return (int) round(((float) $valor) * 100);
+    }
+    
+    // Dónde volver cuando una cuenta ya no está activa: el mapa o el listado de delivery
+    private function alListado(Cuenta $cuenta, string $mensaje): RedirectResponse
+    {
+        $ruta = $cuenta->tipo === 'delivery' ? 'delivery.index' : 'salon.index';
+
+        return redirect()->route($ruta)->with('error', $mensaje);
     }
 }

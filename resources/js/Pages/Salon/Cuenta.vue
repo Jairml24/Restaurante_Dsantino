@@ -1,8 +1,9 @@
 <script setup>
     import { ref, computed } from "vue";
     import { Link, router, useForm, usePoll } from "@inertiajs/vue3";
-    import { ArrowLeft, Minus, Plus, Trash2, MessageSquare, Send, Receipt, RotateCcw, Wallet ,Printer} from "lucide-vue-next";
+    import { ArrowLeft, Minus, Plus, Trash2, MessageSquare, Send, Receipt, RotateCcw, Wallet, Printer, Truck, Pencil } from "lucide-vue-next";
     import CobroModal from "./Partials/CobroModal.vue";
+    import DeliveryModal from "./Partials/DeliveryModal.vue";
     import AppLayout from "@/Layouts/AppLayout.vue";
     import VButton from "@/Components/VButton.vue";
     import VInput from "@/Components/VInput.vue";
@@ -29,6 +30,13 @@
 
     const soles = (n) => `S/ ${Number(n ?? 0).toFixed(2)}`;
 
+    // ---------- Delivery ----------
+    const esDelivery = computed(() => props.cuenta.tipo === "delivery");
+    const mostrarDatosDelivery = ref(false);
+    const subtotalProductos = computed(
+        () => props.items.reduce((n, i) => n + Math.round(Number(i.subtotal) * 100), 0) / 100
+    );
+
     // ---------- Vista en celular: Carta / Pedido ----------
     const vista = ref("carta");
 
@@ -36,7 +44,7 @@
     const catId = ref(null);
     const catActual = computed(() => props.carta.find((c) => c.id === catId.value) ?? props.carta[0] ?? null);
 
-        // Toques seguidos: se juntan y se mandan de uno en uno
+    // Toques seguidos: se juntan y se mandan de uno en uno
     const porAgregar = {}; // producto_id -> unidades pendientes de enviar
     let enviandoAgregar = false;
 
@@ -138,7 +146,7 @@
         });
     }
 
-     // ---------- Pedir la cuenta / volver a abrir / cobrar ----------
+    // ---------- Pedir la cuenta / volver a abrir / cobrar ----------
     const cambiandoEstado = ref(false);
 
     function cambiarEstado(nombreRuta) {
@@ -157,15 +165,15 @@
 </script>
 
 <template>
-    <AppLayout :title="`Mesa ${cuenta.mesa}`">
+    <AppLayout :title="esDelivery ? `Delivery #${cuenta.id}` : `Mesa ${cuenta.mesa}`">
         <div class="space-y-3">
             <!-- Cabecera -->
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <Link
-                    :href="route('salon.index')"
+                    :href="route(esDelivery ? 'delivery.index' : 'salon.index')"
                     class="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-gray-900"
                 >
-                    <ArrowLeft :size="16" /> Mapa
+                    <ArrowLeft :size="16" /> {{ esDelivery ? "Delivery" : "Mapa" }}
                 </Link>
 
                 <VButton
@@ -179,13 +187,17 @@
 
             <div class="flex items-center justify-between rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
                 <div class="min-w-0">
-                    <p class="truncate text-xs font-medium uppercase tracking-wide text-gray-500">{{ cuenta.sala }}</p>
-                    <h2 class="truncate text-xl font-bold text-gray-900">Mesa {{ cuenta.mesa }}</h2>
+                    <p class="truncate text-xs font-medium uppercase tracking-wide text-gray-500">
+                        {{ esDelivery ? "Delivery" : cuenta.sala }}
+                    </p>
+                    <h2 class="truncate text-xl font-bold text-gray-900">
+                        {{ esDelivery ? `Pedido #${cuenta.id}` : `Mesa ${cuenta.mesa}` }}
+                    </h2>
                     <p class="truncate text-xs text-gray-500">
                         #{{ cuenta.id }} · {{ cuenta.mozo }} · {{ cuenta.abierta_at }}
                     </p>
                 </div>
-                 <div class="text-right">
+                <div class="text-right">
                     <p class="text-xs font-medium text-gray-500">
                         {{ cuenta.pagado > 0 ? "Saldo por cobrar" : "Total" }}
                     </p>
@@ -276,6 +288,28 @@
                 <!-- Pedido -->
                 <section :class="[vista === 'pedido' ? 'block' : 'hidden', 'lg:block']">
                     <div class="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+                        <!-- Datos de entrega (delivery cerrado) -->
+                        <div
+                            v-if="esDelivery && cuenta.estado === 'por_cobrar'"
+                            class="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                        >
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0 space-y-0.5">
+                                    <p v-if="cuenta.delivery.cliente" class="font-bold">{{ cuenta.delivery.cliente }}</p>
+                                    <p>Tel. {{ cuenta.delivery.telefono }}</p>
+                                    <p>{{ cuenta.delivery.direccion }}</p>
+                                </div>
+                                <button
+                                    v-if="can('delivery.crear')"
+                                    type="button"
+                                    class="flex shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-800 active:bg-amber-100"
+                                    @click="mostrarDatosDelivery = true"
+                                >
+                                    <Pencil :size="13" /> Editar
+                                </button>
+                            </div>
+                        </div>
+
                         <h3 class="text-sm font-semibold text-gray-900">Pedido</h3>
 
                         <p v-if="!items.length" class="mt-3 text-sm text-gray-500">
@@ -348,6 +382,14 @@
                             </li>
                         </ul>
 
+                        <div
+                            v-if="esDelivery && cuenta.delivery.costo_envio > 0"
+                            class="mt-3 flex items-center justify-between text-sm text-gray-600"
+                        >
+                            <span>Costo de envío</span>
+                            <span class="font-semibold">{{ soles(cuenta.delivery.costo_envio) }}</span>
+                        </div>
+
                         <div class="mt-3 flex items-center justify-between border-t border-gray-200 pt-3">
                             <span class="text-sm font-semibold text-gray-600">Total</span>
                             <span class="text-xl font-extrabold text-gray-900">{{ soles(total) }}</span>
@@ -380,9 +422,19 @@
                             >
                                 <Printer :size="16" /> Imprimir pre-cuenta
                             </VButton>
-                            
+
+                            <!-- Delivery: cerrar pedido pide los datos de entrega -->
                             <VButton
-                                v-if="cuenta.estado === 'abierta' && can('salon.pedido')"
+                                v-if="esDelivery && cuenta.estado === 'abierta' && can('delivery.crear')"
+                                variant="primary"
+                                class="inline-flex w-full items-center justify-center gap-2"
+                                @click="mostrarDatosDelivery = true"
+                            >
+                                <Truck :size="16" /> Cerrar pedido
+                            </VButton>
+
+                            <VButton
+                                v-if="!esDelivery && cuenta.estado === 'abierta' && can('salon.pedido')"
                                 variant="secondary"
                                 class="inline-flex w-full items-center justify-center gap-2"
                                 :disabled="cambiandoEstado"
@@ -402,7 +454,7 @@
                             </VButton>
 
                             <VButton
-                                v-if="can('salon.cobrar')"
+                                v-if="can('salon.cobrar') && (!esDelivery || cuenta.estado === 'por_cobrar')"
                                 variant="primary"
                                 class="inline-flex w-full items-center justify-center gap-2"
                                 @click="mostrarCobro = true"
@@ -426,6 +478,20 @@
             :sala="cuenta.sala"
             :medios="medios"
             :turno-abierto="turnoAbierto"
+            :delivery="esDelivery"
+            :envio="cuenta.delivery?.costo_envio ?? 0"
+            :cliente-inicial="cuenta.delivery?.cliente ?? ''"
+            :telefono-inicial="cuenta.delivery?.telefono ?? ''"
+        />
+
+        <!-- Datos de entrega y costo de envío -->
+        <DeliveryModal
+            v-if="esDelivery"
+            v-model="mostrarDatosDelivery"
+            :cuenta-id="cuenta.id"
+            :productos="subtotalProductos"
+            :datos="cuenta.delivery"
+            :editando="cuenta.estado === 'por_cobrar'"
         />
 
         <!-- Nota para cocina -->
@@ -455,9 +521,13 @@
             :loading="anulacion.processing"
             @confirm="confirmarAnular"
         >
-            Se anulará la cuenta de la mesa
-            <span class="font-semibold text-slate-900">{{ cuenta.mesa }}</span>
-            y quedará libre. Solo se puede anular mientras no tenga productos.
+            <template v-if="esDelivery">Se anulará este pedido de delivery.</template>
+            <template v-else>
+                Se anulará la cuenta de la mesa
+                <span class="font-semibold text-slate-900">{{ cuenta.mesa }}</span>
+                y quedará libre.
+            </template>
+            Solo se puede anular mientras no tenga productos.
         </VConfirm>
     </AppLayout>
 </template>

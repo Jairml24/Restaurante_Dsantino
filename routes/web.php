@@ -12,6 +12,8 @@ use App\Http\Controllers\CajaController;
 use App\Http\Controllers\SalonController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\ComprobanteController;
+use App\Http\Controllers\SunatController;
+use App\Http\Controllers\DeliveryController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -163,6 +165,22 @@ Route::middleware('auth')->group(function () {
         ->name('comprobantes.index')->middleware('can:comprobantes.ver');
     Route::post('/comprobantes/{comprobante}/anular', [ComprobanteController::class, 'anular'])
         ->name('comprobantes.anular')->middleware('can:comprobantes.anular');
+
+     // SUNAT (boletas y facturas por declarar)
+    Route::get('/sunat', [SunatController::class, 'index'])
+        ->name('sunat.index')->middleware('can:sunat.ver');
+    Route::post('/sunat/{comprobante}/marcar', [SunatController::class, 'marcar'])
+        ->name('sunat.marcar')->middleware('can:sunat.marcar');
+    Route::post('/sunat/{comprobante}/desmarcar', [SunatController::class, 'desmarcar'])
+        ->name('sunat.desmarcar')->middleware('can:sunat.marcar');
+
+    // Delivery
+    Route::get('/delivery', [DeliveryController::class, 'index'])
+        ->name('delivery.index')->middleware('can:delivery.ver');
+    Route::post('/delivery', [DeliveryController::class, 'store'])
+        ->name('delivery.store')->middleware('can:delivery.crear');
+    Route::post('/delivery/{cuenta}/cerrar', [DeliveryController::class, 'cerrar'])
+        ->name('delivery.cerrar')->middleware('can:delivery.crear');
 });
 
 require __DIR__ . '/auth.php';

@@ -1,6 +1,6 @@
 <script setup>
-    import { ref } from "vue";
-    import { useForm } from "@inertiajs/vue3";
+    import { ref, watch } from "vue";
+    import { useForm, router } from "@inertiajs/vue3";
     import { Ban, Printer } from "lucide-vue-next";
     import AppLayout from "@/Layouts/AppLayout.vue";
     import VTable from "@/Components/VTable.vue";
@@ -10,13 +10,72 @@
     import VButton from "@/Components/VButton.vue";
     import { usePermisos } from "@/composables/usePermisos";
 
-    defineProps({
+    const props = defineProps({
         comprobantes: { type: Array, required: true },
-    });
+        filtros: { type: Object, required: true },
+        limite_alcanzado: { type: Boolean, default: false },
+    });;
 
     const { can } = usePermisos();
 
     const soles = (n) => `S/ ${Number(n ?? 0).toFixed(2)}`;
+
+        // ---------- Filtro por rango de fechas ----------
+    const desde = ref(props.filtros.desde);
+    const hasta = ref(props.filtros.hasta);
+
+    const aISO = (d) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+    const atajos = [
+        { etiqueta: "Hoy", rango: () => [new Date(), new Date()] },
+        {
+            etiqueta: "Ayer",
+            rango: () => {
+                const d = new Date();
+                d.setDate(d.getDate() - 1);
+                return [d, d];
+            },
+        },
+        {
+            etiqueta: "Últimos 7 días",
+            rango: () => {
+                const d = new Date();
+                d.setDate(d.getDate() - 6);
+                return [d, new Date()];
+            },
+        },
+        {
+            etiqueta: "Este mes",
+            rango: () => {
+                const h = new Date();
+                return [new Date(h.getFullYear(), h.getMonth(), 1), h];
+            },
+        },
+    ];
+
+    function aplicarAtajo(a) {
+        const [d, h] = a.rango();
+        desde.value = aISO(d);
+        hasta.value = aISO(h);
+    }
+
+    const esAtajoActivo = (a) => {
+        const [d, h] = a.rango();
+        return desde.value === aISO(d) && hasta.value === aISO(h);
+    };
+
+    // Al cambiar cualquiera de las dos fechas se vuelve a consultar
+    watch([desde, hasta], ([d, h]) => {
+        if (!d || !h) return;
+        if (d === props.filtros.desde && h === props.filtros.hasta) return;
+
+        router.get(
+            route("comprobantes.index"),
+            { desde: d, hasta: h },
+            { preserveState: true, preserveScroll: true, replace: true, only: ["comprobantes", "filtros", "limite_alcanzado"] }
+        );
+    });
 
     // Los textos que vienen de la base se escapan antes de armar HTML para la tabla
     const esc = (s) =>
@@ -143,6 +202,39 @@
 
 <template>
     <AppLayout title="Tickets emitidos">
+        <div class="mb-3 flex flex-wrap items-end gap-3">
+            <div class="flex items-end gap-2">
+                <VInput label="Desde" name="desde" type="date" v-model="desde" :max="hasta" />
+                <VInput label="Hasta" name="hasta" type="date" v-model="hasta" :min="desde" />
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 pb-0.5">
+                <button
+                    v-for="a in atajos"
+                    :key="a.etiqueta"
+                    type="button"
+                    class="rounded-lg border px-3 py-2 text-xs font-semibold transition"
+                    :class="
+                        esAtajoActivo(a)
+                            ? 'border-primary-600 bg-primary-50 text-primary-700'
+                            : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                    "
+                    @click="aplicarAtajo(a)"
+                >
+                    {{ a.etiqueta }}
+                </button>
+            </div>
+
+            <p class="pb-2 text-xs text-gray-500">{{ comprobantes.length }} recibo(s)</p>
+        </div>
+
+        <p
+            v-if="limite_alcanzado"
+            class="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800"
+        >
+            Se muestran solo los últimos 1000 recibos del rango. Acorta el rango para ver el resto.
+        </p>
+
         <VTable
             :datos="comprobantes"
             :columnas="columnas"
@@ -150,7 +242,7 @@
             filtros
             exportar
             archivo="tickets-emitidos.csv"
-            altura="calc(100vh - 150px)"
+            altura="calc(100vh - 230px)"
             @accion="alAccion"
         />
 

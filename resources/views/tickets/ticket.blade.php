@@ -184,6 +184,21 @@
                 <td colspan="2"><strong style="font-size:16px">{{ $mesa }}</strong>@if($sala) <span class="peq">({{ $sala }})</span>@endif</td>
             </tr>
         @endif
+
+        @if($delivery)
+            <tr>
+                <td>Pedido</td>
+                <td colspan="2"><strong style="font-size:16px">DELIVERY</strong></td>
+            </tr>
+            <tr>
+                <td>Teléfono</td>
+                <td colspan="2">{{ $delivery['telefono'] }}</td>
+            </tr>
+            <tr>
+                <td>Dirección</td>
+                <td colspan="2">{{ $delivery['direccion'] }}</td>
+            </tr>
+        @endif
         <tr>
             <td>Atendió</td>
             <td colspan="2">{{ $mozo }}</td>
@@ -241,16 +256,24 @@
 
     <div class="linea"></div>
 
-    @if($abonos > 0)
+    @if($abonos > 0 || $envio > 0)
         <table>
             <tr>
                 <td>Subtotal</td>
                 <td class="r">{{ number_format($subtotal, 2) }}</td>
             </tr>
-            <tr>
-                <td>{{ $esComprobante ? 'Abonos anteriores' : 'Pagado a cuenta' }}</td>
-                <td class="r">- {{ number_format($abonos, 2) }}</td>
-            </tr>
+            @if($envio > 0)
+                <tr>
+                    <td>Costo de envío</td>
+                    <td class="r">{{ number_format($envio, 2) }}</td>
+                </tr>
+            @endif
+            @if($abonos > 0)
+                <tr>
+                    <td>{{ $esComprobante ? 'Abonos anteriores' : 'Pagado a cuenta' }}</td>
+                    <td class="r">- {{ number_format($abonos, 2) }}</td>
+                </tr>
+            @endif
         </table>
     @endif
 

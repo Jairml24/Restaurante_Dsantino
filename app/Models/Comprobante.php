@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'cuenta_id', 'turno_id', 'user_id', 'tipo', 'serie', 'numero',
     'total', 'cliente', 'tipo_solicitado', 'documento', 'telefono',
     'estado', 'motivo_anulacion', 'modo', 'anulado_por', 'anulado_at',
+    'sunat_enviado_at', 'sunat_enviado_por', 'sunat_comprobante',
 ])]
 class Comprobante extends Model
 {
@@ -24,6 +25,7 @@ class Comprobante extends Model
             'numero' => 'integer',
             'total' => 'decimal:2',
             'anulado_at' => 'datetime',
+            'sunat_enviado_at' => 'datetime',
         ];
     }
 
@@ -54,6 +56,12 @@ class Comprobante extends Model
     public function anuladoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'anulado_por');
+    }
+
+    // Quien lo marcó como declarado en SUNAT
+    public function sunatPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sunat_enviado_por');
     }
 
     public function pagos(): HasMany

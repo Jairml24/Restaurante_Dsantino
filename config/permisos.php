@@ -117,4 +117,19 @@ return [
             'anular' => 'Anular tickets (mientras la caja siga abierta)',
         ],
     ],
+        'sunat' => [
+        'etiqueta' => 'SUNAT (boletas y facturas)',
+        'permisos' => [
+            'ver' => 'Ver boletas y facturas por declarar',
+            'marcar' => 'Marcar como declarado en SUNAT (y desmarcar)',
+        ],
+    ],
+        
+    'delivery' => [
+        'etiqueta' => 'Delivery',
+        'permisos' => [
+            'ver' => 'Ver pedidos de delivery',
+            'crear' => 'Crear y cerrar pedidos de delivery',
+        ],
+    ],
 ];

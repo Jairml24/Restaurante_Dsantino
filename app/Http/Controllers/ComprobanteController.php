@@ -12,13 +12,28 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Carbon\Carbon;
 
 class ComprobanteController extends Controller
 {
-    private const LIMITE = 500;
+    private const LIMITE = 1000;
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
+         $request->validate([
+            'desde' => ['nullable', 'date_format:Y-m-d'],
+            'hasta' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        // Por defecto, solo el día de hoy
+        $desde = Carbon::parse($request->input('desde', now()->toDateString()))->startOfDay();
+        $hasta = Carbon::parse($request->input('hasta', now()->toDateString()))->endOfDay();
+
+        // Si vienen al revés, se corrige
+        if ($desde->gt($hasta)) {
+            [$desde, $hasta] = [$hasta->copy()->startOfDay(), $desde->copy()->endOfDay()];
+        }
+
         // Los recibos de una misma orden (cuenta) quedan juntos; las órdenes más nuevas primero
         $comprobantes = Comprobante::with([
             'cuenta.mesa.sala',
@@ -28,6 +43,7 @@ class ComprobanteController extends Controller
             'anuladoPor:id,name',
             'pagos.medioPago:id,nombre',
         ])
+            ->whereBetween('created_at', [$desde, $hasta])
             ->orderByDesc('cuenta_id')
             ->orderBy('id')
             ->limit(self::LIMITE)
@@ -51,7 +67,7 @@ class ComprobanteController extends Controller
 
             $mesa = $cuenta->mesa
                 ? $cuenta->mesa->nombre.($cuenta->mesa->sala ? ' · '.$cuenta->mesa->sala->nombre : '')
-                : '—';
+                : ($cuenta->tipo === 'delivery' ? 'Delivery' : '—');
 
             $documento = $c->documento ? ' · '.$c->documento : '';
 
@@ -104,6 +120,11 @@ class ComprobanteController extends Controller
 
         return Inertia::render('Caja/Comprobantes/Index', [
             'comprobantes' => $filas,
+            'filtros' => [
+                'desde' => $desde->toDateString(),
+                'hasta' => $hasta->toDateString(),
+            ],
+            'limite_alcanzado' => $comprobantes->count() >= self::LIMITE,
         ]);
     }
 
@@ -126,6 +147,13 @@ class ComprobanteController extends Controller
                 return back()->with('error', 'Este recibo ya está anulado.');
             }
 
+            if ($comprobante->sunat_enviado_at !== null) {
+                return back()->with(
+                    'error',
+                    'No se puede anular: este recibo ya se declaró en SUNAT. Si fue un error, desmárcalo primero en la vista SUNAT.'
+                );
+            }
+            
             if ($turno->cerrado_at !== null) {
                 return back()->with('error', "No se puede anular: la caja N° {$turno->id} ya está cerrada.");
             }

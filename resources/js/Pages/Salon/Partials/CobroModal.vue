@@ -18,6 +18,10 @@
         sala: { type: String, default: "" },
         medios: { type: Array, default: () => [] },
         turnoAbierto: { type: Boolean, default: false },
+        delivery: { type: Boolean, default: false }, // un solo medio de pago, sin dividir
+        envio: { type: Number, default: 0 }, // costo de envío incluido en el total
+        clienteInicial: { type: String, default: "" },
+        telefonoInicial: { type: String, default: "" },
     });
 
     const emit = defineEmits(["update:modelValue"]);
@@ -138,9 +142,9 @@
         errorMsg.value = "";
         detalleAbierto.value = false;
         tipo.value = "ticket";
-        cliente.value = "";
+        cliente.value = props.clienteInicial ?? "";
         documento.value = "";
-        telefono.value = "";
+        telefono.value = props.telefonoInicial ?? "";
     }
 
     watch(
@@ -252,7 +256,7 @@
     <VModal
         :model-value="modelValue"
         size="xl"
-        title="Cobrar cuenta"
+        :title="delivery ? 'Cobrar delivery' : 'Cobrar cuenta'"
         @update:model-value="emit('update:modelValue', $event)"
     >
         <div class="space-y-4">
@@ -263,8 +267,8 @@
                 No tienes un turno de caja abierto. Ábrelo en <b>Caja → Turno actual</b> para poder cobrar.
             </p>
 
-            <!-- Forma de cobro -->
-            <div class="grid grid-cols-3 gap-2">
+            <!-- Forma de cobro (en delivery siempre se cobra completo) -->
+            <div v-if="!delivery" class="grid grid-cols-3 gap-2">
                 <button
                     v-for="m in modos"
                     :key="m.valor"
@@ -288,9 +292,11 @@
                         <div class="flex items-start justify-between gap-2">
                             <div class="min-w-0">
                                 <p class="truncate text-xs font-semibold uppercase tracking-wide text-gray-500">
-                                    {{ sala }}
+                                    {{ delivery ? "Delivery" : sala }}
                                 </p>
-                                <p class="truncate text-lg font-extrabold text-gray-900">Mesa {{ mesa }}</p>
+                                <p class="truncate text-lg font-extrabold text-gray-900">
+                                    {{ delivery ? "Pedido" : `Mesa ${mesa}` }}
+                                </p>
                             </div>
                             <button
                                 v-if="modo !== 'platos'"
@@ -359,6 +365,12 @@
                                         <Plus :size="14" />
                                     </button>
                                 </div>
+                            </li>
+
+                            <!-- Costo de envío (delivery) -->
+                            <li v-if="envio > 0" class="flex items-start justify-between gap-3 py-1.5">
+                                <span class="min-w-0 text-gray-800">Costo de envío</span>
+                                <span class="shrink-0 font-semibold text-gray-900">{{ soles(aCent(envio)) }}</span>
                             </li>
 
                             <!-- Ya cobrados: bloqueados -->
@@ -606,8 +618,9 @@
                                 </div>
                             </div>
 
+                            <!-- En delivery se paga con un solo medio -->
                             <button
-                                v-if="hayMediosLibres"
+                                v-if="hayMediosLibres && !delivery"
                                 type="button"
                                 class="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-700 hover:text-gray-900"
                                 @click="agregarLinea"

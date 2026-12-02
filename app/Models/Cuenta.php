@@ -20,6 +20,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'abierta_at',
     'pagada_at',
     'motivo_anulacion',
+    'cliente',
+    'telefono',
+    'direccion',
 ])]
 class Cuenta extends Model
 {
