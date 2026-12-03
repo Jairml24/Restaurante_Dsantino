@@ -23,13 +23,22 @@
 
     form.transform((d) => ({ ...d, costo_envio: String(d.costo_envio ?? "").replace(",", ".") }));
 
+     // Solo números en el teléfono
+    watch(
+        () => form.telefono,
+        (v) => {
+            const limpio = String(v ?? "").replace(/\D/g, "");
+            if (limpio !== v) form.telefono = limpio;
+        }
+    );
+
     watch(
         () => props.modelValue,
         (abierto) => {
             if (!abierto) return;
             form.defaults({
                 cliente: props.datos?.cliente ?? "",
-                telefono: props.datos?.telefono ?? "",
+                telefono: String(props.datos?.telefono ?? "").replace(/\D/g, ""),
                 direccion: props.datos?.direccion ?? "",
                 costo_envio: props.datos?.costo_envio > 0 ? Number(props.datos.costo_envio).toFixed(2) : "",
             });
@@ -64,10 +73,11 @@
         <VForm id="form-delivery" :key="formKey" class="space-y-3" @submit="guardar">
             <VInput label="Nombre del cliente (opcional)" name="cliente" v-model="form.cliente" :server-error="form.errors.cliente" />
             <VInput
-                label="Teléfono"
+                label="Teléfono (9 dígitos)"
                 name="telefono"
-                inputmode="tel"
-                rules="required|min:6"
+                inputmode="numeric"
+                :maxlength="9"
+                rules="required|min:9|max:9"
                 v-model="form.telefono"
                 :server-error="form.errors.telefono"
             />

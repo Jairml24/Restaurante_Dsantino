@@ -45,28 +45,30 @@
     const catActual = computed(() => props.carta.find((c) => c.id === catId.value) ?? props.carta[0] ?? null);
 
     // Toques seguidos: se juntan y se mandan de uno en uno
-    const porAgregar = {}; // producto_id -> unidades pendientes de enviar
+    const porAgregar = {}; // clave ("prod-1" o "promo-3") -> unidades pendientes de enviar
     let enviandoAgregar = false;
 
     function agregar(producto) {
         if (!producto.disponible || !puedePedir.value) return;
-        porAgregar[producto.id] = (porAgregar[producto.id] ?? 0) + 1;
+        const clave = `${producto.promocion ? "promo" : "prod"}-${producto.id}`;
+        porAgregar[clave] = (porAgregar[clave] ?? 0) + 1;
         vaciarCola();
     }
 
     function vaciarCola() {
         if (enviandoAgregar) return;
 
-        const id = Object.keys(porAgregar)[0];
-        if (id === undefined) return;
+        const clave = Object.keys(porAgregar)[0];
+        if (clave === undefined) return;
 
-        const cantidad = Math.min(porAgregar[id], 99);
-        delete porAgregar[id];
+        const [tipo, id] = clave.split("-");
+        const cantidad = Math.min(porAgregar[clave], 99);
+        delete porAgregar[clave];
         enviandoAgregar = true;
 
         router.post(
             route("salon.items.store", props.cuenta.id),
-            { producto_id: Number(id), cantidad },
+            { [tipo === "promo" ? "promocion_id" : "producto_id"]: Number(id), cantidad },
             {
                 preserveScroll: true,
                 onFinish: () => {
@@ -259,7 +261,7 @@
                         <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
                             <button
                                 v-for="p in catActual?.productos"
-                                :key="p.id"
+                                :key="p.promocion ? `promo-${p.id}` : `prod-${p.id}`"
                                 type="button"
                                 class="flex min-h-[92px] flex-col justify-between rounded-xl border-2 p-3 text-left shadow-sm transition"
                                 :class="
@@ -270,7 +272,15 @@
                                 :disabled="!p.disponible || !puedePedir"
                                 @click="agregar(p)"
                             >
-                                <span class="text-sm font-bold leading-snug text-gray-900">{{ p.nombre }}</span>
+                                <span>
+                                    <span class="block text-sm font-bold leading-snug text-gray-900">{{ p.nombre }}</span>
+                                    <span
+                                        v-if="p.promocion && p.descripcion"
+                                        class="mt-0.5 block text-[11px] leading-snug text-gray-500"
+                                    >
+                                        {{ p.descripcion }}
+                                    </span>
+                                </span>
                                 <span class="mt-1 flex items-end justify-between gap-1">
                                     <span class="text-base font-extrabold text-gray-900">{{ soles(p.precio) }}</span>
                                     <span
@@ -322,6 +332,7 @@
                                     <div class="min-w-0 flex-1">
                                         <p class="font-semibold leading-snug text-gray-900">{{ i.nombre }}</p>
                                         <p class="text-xs text-gray-500">{{ soles(i.precio_unitario) }} c/u</p>
+                                        <p v-if="i.detalle" class="text-xs text-gray-500">{{ i.detalle }}</p>
                                         <p v-if="i.observacion" class="mt-0.5 text-xs italic text-amber-700">
                                             “{{ i.observacion }}”
                                         </p>
@@ -413,19 +424,21 @@
                             Enviar a cocina<template v-if="pendientes.length"> ({{ pendientes.length }})</template>
                         </VButton>
 
-                        <div v-if="items.length" class="mt-2 grid gap-2">
-                            <VButton
-                                v-if="can('salon.pedido')"
-                                variant="secondary"
-                                class="inline-flex w-full items-center justify-center gap-2"
-                                @click="imprimirPrecuenta"
-                            >
-                                <Printer :size="16" /> Imprimir pre-cuenta
-                            </VButton>
+                        <p
+                            v-if="items.length && pendientes.length && cuenta.estado === 'abierta'"
+                            class="mt-2 text-center text-xs text-gray-500"
+                        >
+                            {{
+                                esDelivery
+                                    ? "Envía todo a cocina para poder cerrar el pedido."
+                                    : "Envía todo a cocina para poder pedir la cuenta."
+                            }}
+                        </p>
 
-                            <!-- Delivery: cerrar pedido pide los datos de entrega -->
+                        <div v-if="items.length" class="mt-2 grid gap-2">
+                            <!-- Delivery: cerrar pedido (todo enviado a cocina) pide los datos de entrega -->
                             <VButton
-                                v-if="esDelivery && cuenta.estado === 'abierta' && can('delivery.crear')"
+                                v-if="esDelivery && cuenta.estado === 'abierta' && !pendientes.length && can('delivery.crear')"
                                 variant="primary"
                                 class="inline-flex w-full items-center justify-center gap-2"
                                 @click="mostrarDatosDelivery = true"
@@ -433,14 +446,25 @@
                                 <Truck :size="16" /> Cerrar pedido
                             </VButton>
 
+                            <!-- Mesa: pedir la cuenta (todo enviado a cocina) -->
                             <VButton
-                                v-if="!esDelivery && cuenta.estado === 'abierta' && can('salon.pedido')"
+                                v-if="!esDelivery && cuenta.estado === 'abierta' && !pendientes.length && can('salon.pedido')"
                                 variant="secondary"
                                 class="inline-flex w-full items-center justify-center gap-2"
                                 :disabled="cambiandoEstado"
                                 @click="cambiarEstado('salon.pedir-cuenta')"
                             >
                                 <Receipt :size="16" /> Pedir la cuenta
+                            </VButton>
+
+                            <!-- Pre-cuenta: solo cuando ya se pidió la cuenta / se cerró el pedido -->
+                            <VButton
+                                v-if="cuenta.estado === 'por_cobrar' && can('salon.pedido')"
+                                variant="secondary"
+                                class="inline-flex w-full items-center justify-center gap-2"
+                                @click="imprimirPrecuenta"
+                            >
+                                <Printer :size="16" /> Imprimir pre-cuenta
                             </VButton>
 
                             <VButton
@@ -454,7 +478,7 @@
                             </VButton>
 
                             <VButton
-                                v-if="can('salon.cobrar') && (!esDelivery || cuenta.estado === 'por_cobrar')"
+                                v-if="can('salon.cobrar') && cuenta.estado === 'por_cobrar'"
                                 variant="primary"
                                 class="inline-flex w-full items-center justify-center gap-2"
                                 @click="mostrarCobro = true"

@@ -111,17 +111,39 @@
     const documento = ref("");
     const telefono = ref("");
 
-    // Solo números en DNI / RUC; al cambiar de tipo se limpia
+        // Solo números en DNI / RUC / teléfono; al cambiar de tipo se limpia el documento
     watch(documento, (v) => {
         const limpio = String(v).replace(/\D/g, "");
         if (limpio !== v) documento.value = limpio;
     });
+    watch(telefono, (v) => {
+        const limpio = String(v).replace(/\D/g, "");
+        if (limpio !== v) telefono.value = limpio;
+    });
     watch(tipo, () => (documento.value = ""));
 
+    // Boleta: DNI (8) y teléfono (9) obligatorios. Factura: RUC (11) obligatorio, teléfono opcional pero de 9.
     const documentoValido = computed(() => {
         if (tipo.value === "factura") return /^\d{11}$/.test(documento.value);
-        if (tipo.value === "boleta") return documento.value === "" || /^\d{8}$/.test(documento.value);
+        if (tipo.value === "boleta") return /^\d{8}$/.test(documento.value);
         return true;
+    });
+
+    const telefonoValido = computed(() => {
+        if (tipo.value === "boleta") return /^\d{9}$/.test(telefono.value);
+        if (tipo.value === "factura") return telefono.value === "" || /^\d{9}$/.test(telefono.value);
+        return true;
+    });
+
+    // Solo se avisa cuando ya escribieron algo incompleto (vacío = el botón queda bloqueado, sin mensaje)
+    const errorDocumento = computed(() => {
+        if (tipo.value === "ticket" || documento.value === "" || documentoValido.value) return "";
+        return tipo.value === "factura" ? "El RUC debe tener 11 dígitos." : "El DNI debe tener 8 dígitos.";
+    });
+
+    const errorTelefono = computed(() => {
+        if (tipo.value === "ticket" || telefono.value === "" || telefonoValido.value) return "";
+        return "El teléfono debe tener 9 dígitos.";
     });
 
     // ---------- Líneas de pago ----------
@@ -144,7 +166,7 @@
         tipo.value = "ticket";
         cliente.value = props.clienteInicial ?? "";
         documento.value = "";
-        telefono.value = props.telefonoInicial ?? "";
+        telefono.value = String(props.telefonoInicial ?? "").replace(/\D/g, "");
     }
 
     watch(
@@ -182,7 +204,8 @@
             lineas.value.length > 0 &&
             faltaC.value === 0 &&
             lineas.value.every(lineaValida) &&
-            documentoValido.value
+            documentoValido.value &&
+            telefonoValido.value
     );
 
     // Un medio no se repite en dos líneas
@@ -523,24 +546,23 @@
 
                             <template v-if="tipo !== 'ticket'">
                                 <VInput
-                                    :label="tipo === 'factura' ? 'RUC' : 'DNI (opcional)'"
+                                    :label="tipo === 'factura' ? 'RUC' : 'DNI'"
                                     name="documento"
                                     inputmode="numeric"
                                     :maxlength="tipo === 'factura' ? 11 : 8"
                                     v-model="documento"
+                                    :server-error="errorDocumento || undefined"
                                 />
                                 <VInput
-                                    label="Teléfono (opcional)"
+                                    :label="tipo === 'boleta' ? 'Teléfono' : 'Teléfono (opcional)'"
                                     name="telefono"
-                                    inputmode="tel"
+                                    inputmode="numeric"
+                                    :maxlength="9"
                                     v-model="telefono"
+                                    :server-error="errorTelefono || undefined"
                                 />
                             </template>
                         </div>
-
-                        <p v-if="tipo !== 'ticket' && !documentoValido" class="mt-2 text-xs font-semibold text-red-600">
-                            {{ tipo === "factura" ? "El RUC debe tener 11 dígitos." : "El DNI debe tener 8 dígitos." }}
-                        </p>
                     </section>
 
                     <!-- 2. Forma de pago -->

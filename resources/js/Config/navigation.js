@@ -34,6 +34,11 @@ export const navigation = [
                 route: "productos.index",
                 permiso: "productos.ver",
             },
+            {
+                label: "Promociones",
+                route: "promociones.index",
+                permiso: "promociones.ver",
+            },
         ],
     },
 
@@ -48,7 +53,12 @@ export const navigation = [
             },
         ],
     },
-        { label: "Delivery", route: "delivery.index", icon: Truck, permiso: "delivery.ver" },
+    {
+        label: "Delivery",
+        route: "delivery.index",
+        icon: Truck,
+        permiso: "delivery.ver",
+    },
     {
         label: "Caja",
         icon: Wallet,

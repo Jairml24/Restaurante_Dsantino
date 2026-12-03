@@ -17,6 +17,8 @@ use App\Models\Pago;
 use App\Models\TurnoCaja;
 use App\Models\Comprobante;
 use App\Models\SerieComprobante;
+use App\Models\Promocion;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -105,6 +107,7 @@ class SalonController extends Controller
                 'precio_unitario' => $i->precio_unitario,
                 'cantidad' => $i->cantidad,
                 'observacion' => $i->observacion,
+                'detalle' => $i->detalle,
                 'estado' => $i->estado,
                 'subtotal' => round((float) $i->precio_unitario * $i->cantidad, 2),
             ]);
@@ -144,6 +147,26 @@ class SalonController extends Controller
                 ])->values(),
             ])
             ->values();
+
+        // Las promociones activas salen como una categoría más, al final de la carta
+        $promos = Promocion::where('activo', true)
+            ->with('items.producto')
+            ->orderBy('nombre')
+            ->get()
+            ->map(fn(Promocion $p) => [
+                'id' => $p->id,
+                'promocion' => true,
+                'nombre' => $p->nombre,
+                'descripcion' => $p->items->map(fn($i) => "{$i->cantidad}× {$i->producto->nombre}")->implode(' + '),
+                'precio' => $p->precio,
+                // Si algún producto de la promo está agotado o desactivado, la promo no se puede vender
+                'disponible' => $p->items->every(fn($i) => $i->producto->activo && $i->producto->disponible),
+            ])
+            ->values();
+
+        if ($promos->isNotEmpty()) {
+            $carta->push(['id' => 'promos', 'nombre' => 'Promociones', 'productos' => $promos]);
+        }
 
         // Efectivo primero; el medio "Efectivo" es el único que admite vuelto
         $medios = MedioPago::where('activo', true)
@@ -189,11 +212,17 @@ class SalonController extends Controller
         }
 
         $datos = $request->validate([
-            'producto_id' => ['required', Rule::exists('productos', 'id')->where('activo', true)],
+            'producto_id' => ['nullable', 'required_without:promocion_id', Rule::exists('productos', 'id')->where('activo', true)],
+            'promocion_id' => ['nullable', 'required_without:producto_id', Rule::exists('promociones', 'id')->where('activo', true)],
             'cantidad' => ['nullable', 'integer', 'min:1', 'max:99'],
         ]);
 
         $cantidad = (int) ($datos['cantidad'] ?? 1);
+
+        if (!empty($datos['promocion_id'])) {
+            return $this->agregarPromocion($cuenta, (int) $datos['promocion_id'], $cantidad);
+        }
+
         $producto = Producto::findOrFail($datos['producto_id']);
 
         if (!$producto->disponible) {
@@ -226,6 +255,61 @@ class SalonController extends Controller
                     'producto_id' => $producto->id,
                     'nombre' => $producto->nombre,           // nombre y precio del momento
                     'precio_unitario' => $producto->precio,
+                    'cantidad' => $cantidad,
+                    'estado' => 'pendiente',
+                ]);
+            }
+
+            return back();
+        });
+    }
+
+    // Una promoción entra al pedido como un solo ítem, con su precio y lo que lleva
+    private function agregarPromocion(Cuenta $cuenta, int $promocionId, int $cantidad): RedirectResponse
+    {
+        $promo = Promocion::with('items.producto')->findOrFail($promocionId);
+
+        foreach ($promo->items as $linea) {
+            if (!$linea->producto->activo || !$linea->producto->disponible) {
+                return back()->with(
+                    'error',
+                    "«{$promo->nombre}» no está disponible: «{$linea->producto->nombre}» está agotado."
+                );
+            }
+        }
+
+        $detalle = Str::limit(
+            $promo->items->map(fn($l) => "{$l->cantidad}× {$l->producto->nombre}")->implode(' + '),
+            500,
+            ''
+        );
+
+        return DB::transaction(function () use ($cuenta, $promo, $cantidad, $detalle) {
+            Cuenta::whereKey($cuenta->id)->lockForUpdate()->first();
+
+            $item = $cuenta->items()
+                ->where('promocion_id', $promo->id)
+                ->where('estado', 'pendiente')
+                ->whereNull('observacion')
+                ->whereNull('comprobante_id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($item) {
+                if ($item->cantidad + $cantidad > 99) {
+                    $item->update(['cantidad' => 99]);
+
+                    return back()->with('error', 'La cantidad máxima por producto es 99.');
+                }
+
+                $item->update(['cantidad' => $item->cantidad + $cantidad]);
+            } else {
+                $cuenta->items()->create([
+                    'producto_id' => null,
+                    'promocion_id' => $promo->id,
+                    'nombre' => $promo->nombre,              // nombre, precio y contenido del momento
+                    'precio_unitario' => $promo->precio,
+                    'detalle' => $detalle,
                     'cantidad' => $cantidad,
                     'estado' => 'pendiente',
                 ]);
@@ -303,7 +387,7 @@ class SalonController extends Controller
         return back()->with('success', 'Pedido enviado a cocina.');
     }
 
-        // Solo se arma el pedido mientras la cuenta está abierta
+    // Solo se arma el pedido mientras la cuenta está abierta
     private function noEditable(Cuenta $cuenta): ?RedirectResponse
     {
         if (!$cuenta->estaActiva()) {
@@ -391,7 +475,11 @@ class SalonController extends Controller
             'items.*.cantidad' => ['required', 'integer', 'min:1', 'max:99'],
             'monto' => [
                 Rule::requiredIf($modoPedido === 'monto'),
-                'nullable', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99',
+                'nullable',
+                'numeric',
+                'decimal:0,2',
+                'min:0.01',
+                'max:99999999.99',
             ],
             'pagos' => ['required', 'array', 'min:1', 'max:10'],
             'pagos.*.medio_pago_id' => ['required', Rule::exists('medios_pago', 'id')->where('activo', true)],
@@ -401,10 +489,14 @@ class SalonController extends Controller
             'tipo_solicitado' => ['required', 'in:ticket,boleta,factura'],
             'documento' => match ($tipoSolicitado) {
                 'factura' => ['required', 'digits:11'],
-                'boleta' => ['nullable', 'digits:8'],
+                'boleta' => ['required', 'digits:8'],
                 default => ['nullable'],
             },
-            'telefono' => ['nullable', 'string', 'max:20'],
+            'telefono' => match ($tipoSolicitado) {
+                'boleta' => ['required', 'digits:9'],
+                'factura' => ['nullable', 'digits:9'],
+                default => ['nullable'],
+            },
         ], [], [
             'modo' => 'forma de cobro',
             'items' => 'platos',
@@ -427,6 +519,11 @@ class SalonController extends Controller
 
             if (!$cuenta->estaActiva()) {
                 return $this->alListado($cuenta, 'Esa cuenta ya fue cobrada o anulada.');
+            }
+
+            // Solo se cobra cuando ya se pidió la cuenta (o se cerró el pedido de delivery)
+            if ($cuenta->estado !== 'por_cobrar') {
+                return back()->with('error', 'Primero pide la cuenta para poder cobrar.');
             }
 
             // Delivery: se cobra completo y con un solo medio de pago, ya con los datos de entrega
@@ -679,7 +776,7 @@ class SalonController extends Controller
     {
         return (int) round(((float) $valor) * 100);
     }
-    
+
     // Dónde volver cuando una cuenta ya no está activa: el mapa o el listado de delivery
     private function alListado(Cuenta $cuenta, string $mensaje): RedirectResponse
     {

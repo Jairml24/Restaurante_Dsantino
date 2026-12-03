@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cuenta;
+use App\Models\Pago;
+use App\Models\TurnoCaja;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,7 @@ class DeliveryController extends Controller
             ->with([
                 'user:id,name',
                 'items' => fn($q) => $q->where('estado', '!=', 'anulado'),
+                'comprobantes' => fn($q) => $q->where('estado', '!=', 'anulado')->with('turno:id,cerrado_at'),
             ])
             ->orderBy('id')
             ->get()
@@ -38,6 +41,19 @@ class DeliveryController extends Controller
                 );
                 $envioC = (int) round((float) $c->costo_envio * 100);
                 $desde = $c->delivery_estado_at ?? $c->abierta_at;
+
+                // Si ya está cobrado, anularlo implica anular sus recibos: puede estar bloqueado
+                $bloqueo = null;
+                foreach ($c->comprobantes as $r) {
+                    if ($r->turno->cerrado_at !== null) {
+                        $bloqueo = "Se cobró en la Caja N° {$r->turno_id}, que ya está cerrada.";
+                        break;
+                    }
+                    if ($r->sunat_enviado_at !== null) {
+                        $bloqueo = "El recibo {$r->numero_completo} ya se declaró en SUNAT.";
+                        break;
+                    }
+                }
 
                 return [
                     'id' => $c->id,
@@ -55,6 +71,12 @@ class DeliveryController extends Controller
                     'mozo' => $c->user->name,
                     'hora' => $c->abierta_at->format('H:i'),
                     'minutos' => (int) floor($desde->diffInMinutes(now(), true)),
+                    'recibos' => $c->comprobantes->map(fn($r) => [
+                        'numero' => $r->numero_completo,
+                        'total' => (float) $r->total,
+                    ])->values(),
+                    'cobrado' => (float) $c->comprobantes->sum('total'),
+                    'bloqueo_anular' => $bloqueo,
                 ];
             })
             ->values();
@@ -98,11 +120,11 @@ class DeliveryController extends Controller
 
         $datos = $request->validate([
             'cliente' => ['nullable', 'string', 'max:150'],
-            'telefono' => ['required', 'string', 'min:6', 'max:20', 'regex:/^[0-9+\s()\-]+$/'],
+            'telefono' => ['required', 'digits:9'],
             'direccion' => ['required', 'string', 'min:5', 'max:255'],
             'costo_envio' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999.99'],
         ], [
-            'telefono.regex' => 'El teléfono solo puede tener números, espacios y +.',
+            'telefono.digits' => 'El teléfono debe tener exactamente 9 dígitos.',
         ], [
             'cliente' => 'nombre',
             'telefono' => 'teléfono',
@@ -172,6 +194,86 @@ class DeliveryController extends Controller
             $cuenta->update(['delivery_estado' => $nuevo, 'delivery_estado_at' => now()]);
 
             return back()->with('success', "Pedido #{$cuenta->id}: " . self::ETIQUETAS[$nuevo] . '.');
+        });
+    }
+
+    // Anula el pedido (entró por error, no se pudo entregar...). Si ya estaba cobrado,
+    // se anulan también sus recibos: solo con la caja abierta y sin declarar en SUNAT.
+    public function anular(Request $request, Cuenta $cuenta): RedirectResponse
+    {
+        $request->merge(['motivo' => trim((string) $request->input('motivo'))]);
+
+        $datos = $request->validate([
+            'motivo' => ['required', 'string', 'min:5', 'max:230'],
+        ], [], ['motivo' => 'motivo']);
+
+        return DB::transaction(function () use ($request, $cuenta, $datos) {
+            $cuenta = Cuenta::lockForUpdate()->findOrFail($cuenta->id);
+
+            if ($cuenta->tipo !== 'delivery') {
+                return back()->with('error', 'Esta cuenta no es un pedido de delivery.');
+            }
+
+            if ($cuenta->estado === 'anulada') {
+                return back()->with('error', 'Este pedido ya está anulado.');
+            }
+
+            if ($cuenta->delivery_estado === 'entregado') {
+                return back()->with('error', 'El pedido ya fue entregado: no se puede anular.');
+            }
+
+            $recibos = $cuenta->comprobantes()
+                ->where('estado', '!=', 'anulado')
+                ->lockForUpdate()
+                ->get();
+
+            // Todas las validaciones van antes de escribir: un return dentro de la transacción confirmaría lo ya escrito
+            foreach ($recibos as $recibo) {
+                $turno = TurnoCaja::lockForUpdate()->findOrFail($recibo->turno_id);
+
+                if ($turno->cerrado_at !== null) {
+                    return back()->with(
+                        'error',
+                        "No se puede anular: el pedido se cobró en la Caja N° {$turno->id}, que ya está cerrada."
+                    );
+                }
+
+                if ($recibo->sunat_enviado_at !== null) {
+                    return back()->with(
+                        'error',
+                        "No se puede anular: el recibo {$recibo->numero_completo} ya se declaró en SUNAT."
+                    );
+                }
+            }
+
+            // ---------- A partir de aquí solo se escribe ----------
+            if ($recibos->isNotEmpty()) {
+                // Sus pagos dejan de contar en el arqueo de la caja
+                Pago::whereIn('comprobante_id', $recibos->pluck('id'))->update(['anulado_at' => now()]);
+
+                foreach ($recibos as $recibo) {
+                    $recibo->update([
+                        'estado' => 'anulado',
+                        'motivo_anulacion' => 'Delivery anulado: ' . $datos['motivo'],
+                        'anulado_por' => $request->user()->id,
+                        'anulado_at' => now(),
+                    ]);
+                }
+            }
+
+            // Los productos quedan anulados (así no aparecen como pendientes en ningún lado)
+            $cuenta->items()->where('estado', '!=', 'anulado')->update(['estado' => 'anulado']);
+
+            $cuenta->update([
+                'estado' => 'anulada',
+                'motivo_anulacion' => $datos['motivo'],
+            ]);
+
+            $mensaje = $recibos->isNotEmpty()
+                ? "Pedido #{$cuenta->id} anulado. Sus recibos se anularon y el cobro se descontó de la caja: devuelve el dinero al cliente."
+                : "Pedido #{$cuenta->id} anulado.";
+
+            return back()->with('success', $mensaje);
         });
     }
 }

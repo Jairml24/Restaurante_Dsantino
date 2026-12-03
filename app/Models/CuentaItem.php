@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'observacion',
     'estado',
     'enviado_at',
+    'promocion_id',
+    'detalle',
 ])]
 class CuentaItem extends Model
 {

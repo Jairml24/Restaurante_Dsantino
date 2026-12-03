@@ -224,7 +224,7 @@
             <thead>
                 <tr>
                     <th class="cant">CANT</th>
-                    <th>DESCRIPCIÓN</th>
+                    <th style="text-align: center">DESCRIPCIÓN</th>
                     <th class="imp">IMPORTE</th>
                 </tr>
             </thead>

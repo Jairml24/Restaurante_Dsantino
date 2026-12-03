@@ -1,9 +1,12 @@
 <script setup>
     import { ref, computed } from "vue";
-    import { router, usePoll } from "@inertiajs/vue3";
-    import { Plus, Phone, MapPin, Truck, ChefHat, PackageCheck, Undo2, Clock } from "lucide-vue-next";
+    import { router, useForm, usePoll } from "@inertiajs/vue3";
+    import { Plus, Phone, MapPin, Truck, PackageCheck, Undo2, Clock, Ban } from "lucide-vue-next";
     import AppLayout from "@/Layouts/AppLayout.vue";
     import VButton from "@/Components/VButton.vue";
+    import VForm from "@/Components/VForm.vue";
+    import VInput from "@/Components/VInput.vue";
+    import VModal from "@/Components/VModal.vue";
     import { usePermisos } from "@/composables/usePermisos";
 
     const props = defineProps({
@@ -72,6 +75,33 @@
 
     // Pasa a rojo si lleva mucho en cocina o en la calle
     const demorado = (p) => ["en_cocina", "enviado"].includes(p.delivery_estado) && p.minutos >= 40;
+
+    // ---------- Barra de acciones de cada tarjeta ----------
+    const puedeDespachar = (p) =>
+        can("delivery.despachar") && ["en_cocina", "enviado", "entregado"].includes(p.delivery_estado);
+    const puedeAnular = (p) => can("delivery.anular") && p.delivery_estado !== "entregado";
+    const mostrarBarra = (p) => puedeDespachar(p) || puedeAnular(p);
+
+    // ---------- Anular pedido ----------
+    const mostrarAnular = ref(false);
+    const aAnular = ref(null);
+    const formKey = ref(0);
+    const form = useForm({ motivo: "" });
+
+    function abrirAnular(p) {
+        aAnular.value = p;
+        form.reset();
+        form.clearErrors();
+        formKey.value++;
+        mostrarAnular.value = true;
+    }
+
+    function confirmarAnular() {
+        form.post(route("delivery.anular", aAnular.value.id), {
+            preserveScroll: true,
+            onSuccess: () => (mostrarAnular.value = false),
+        });
+    }
 </script>
 
 <template>
@@ -185,50 +215,118 @@
                         </div>
                     </div>
 
-                    <!-- Cambio de estado -->
-                    <div
-                        v-if="can('delivery.despachar') && ['en_cocina', 'enviado', 'entregado'].includes(p.delivery_estado)"
-                        class="flex items-center gap-2 border-t border-black/5 px-3 py-2"
-                    >
-                        <button
-                            v-if="p.delivery_estado !== 'en_cocina'"
-                            type="button"
-                            class="flex h-9 items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 text-xs font-semibold text-gray-600 active:bg-gray-100 disabled:opacity-50"
-                            :disabled="cambiando !== null"
-                            @click="cambiarEstado(p, 'anterior')"
-                        >
-                            <Undo2 :size="14" /> Atrás
-                        </button>
+                    <!-- Cambio de estado y anulación -->
+                    <div v-if="mostrarBarra(p)" class="flex items-center gap-2 border-t border-black/5 px-3 py-2">
+                        <template v-if="puedeDespachar(p)">
+                            <button
+                                v-if="p.delivery_estado !== 'en_cocina'"
+                                type="button"
+                                class="flex h-9 items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 text-xs font-semibold text-gray-600 active:bg-gray-100 disabled:opacity-50"
+                                :disabled="cambiando !== null"
+                                @click="cambiarEstado(p, 'anterior')"
+                            >
+                                <Undo2 :size="14" /> Atrás
+                            </button>
+
+                            <button
+                                v-if="p.delivery_estado === 'en_cocina'"
+                                type="button"
+                                class="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 text-sm font-semibold text-white active:bg-violet-700 disabled:opacity-50"
+                                :disabled="cambiando !== null"
+                                @click="cambiarEstado(p, 'siguiente')"
+                            >
+                                <Truck :size="15" /> Marcar enviado
+                            </button>
+
+                            <button
+                                v-else-if="p.delivery_estado === 'enviado'"
+                                type="button"
+                                class="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white active:bg-emerald-700 disabled:opacity-50"
+                                :disabled="cambiando !== null"
+                                @click="cambiarEstado(p, 'siguiente')"
+                            >
+                                <PackageCheck :size="15" /> Marcar entregado
+                            </button>
+
+                            <p v-else class="flex-1 text-center text-xs font-semibold text-amber-700">
+                                Entregado · falta cobrar
+                            </p>
+                        </template>
+                        <span v-else class="flex-1"></span>
 
                         <button
-                            v-if="p.delivery_estado === 'en_cocina'"
+                            v-if="puedeAnular(p)"
                             type="button"
-                            class="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 text-sm font-semibold text-white active:bg-violet-700 disabled:opacity-50"
-                            :disabled="cambiando !== null"
-                            @click="cambiarEstado(p, 'siguiente')"
+                            class="flex h-9 items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 text-xs font-semibold text-red-600 active:bg-red-50"
+                            @click="abrirAnular(p)"
                         >
-                            <Truck :size="15" /> Marcar enviado
+                            <Ban :size="14" /> Anular
                         </button>
-
-                        <button
-                            v-else-if="p.delivery_estado === 'enviado'"
-                            type="button"
-                            class="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white active:bg-emerald-700 disabled:opacity-50"
-                            :disabled="cambiando !== null"
-                            @click="cambiarEstado(p, 'siguiente')"
-                        >
-                            <PackageCheck :size="15" /> Marcar entregado
-                        </button>
-
-                        <p
-                            v-else
-                            class="flex-1 text-center text-xs font-semibold text-amber-700"
-                        >
-                            Entregado · falta cobrar
-                        </p>
                     </div>
                 </div>
             </div>
         </div>
+
+        <!-- Anular pedido -->
+        <VModal v-model="mostrarAnular" size="md" :title="aAnular ? `Anular pedido #${aAnular.id}` : 'Anular pedido'">
+            <div v-if="aAnular" class="space-y-4 text-sm">
+                <p class="text-slate-600">
+                    Vas a anular el pedido
+                    <span class="font-semibold text-slate-900">#{{ aAnular.id }}</span>
+                    <template v-if="aAnular.cliente"> de {{ aAnular.cliente }}</template>
+                    por <span class="font-semibold text-slate-900">{{ soles(aAnular.total) }}</span>.
+                </p>
+
+                <p
+                    v-if="['en_cocina', 'enviado'].includes(aAnular.delivery_estado)"
+                    class="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2 font-semibold text-orange-800"
+                >
+                    Ya fue enviado a cocina: avisa en cocina para que no lo preparen.
+                </p>
+
+                <!-- Ya cobrado: también se anulan sus recibos -->
+                <div
+                    v-if="aAnular.recibos.length && !aAnular.bloqueo_anular"
+                    class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900"
+                >
+                    <p class="font-bold">Este pedido ya está cobrado ({{ soles(aAnular.cobrado) }})</p>
+                    <p>
+                        Se anularán sus recibos
+                        (<span v-for="(r, i) in aAnular.recibos" :key="r.numero">{{ i ? ", " : "" }}{{ r.numero }}</span>)
+                        y el cobro se descuenta de la caja. Devuelve el dinero al cliente.
+                    </p>
+                </div>
+
+                <p
+                    v-if="aAnular.bloqueo_anular"
+                    class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-800"
+                >
+                    No se puede anular: {{ aAnular.bloqueo_anular }}
+                </p>
+
+                <VForm v-if="!aAnular.bloqueo_anular" id="form-anular-delivery" :key="formKey" @submit="confirmarAnular">
+                    <VInput
+                        label="Motivo de la anulación (ej. cliente no contestó, pedido por error)"
+                        name="motivo"
+                        rules="required|min:5"
+                        v-model="form.motivo"
+                        :server-error="form.errors.motivo"
+                    />
+                </VForm>
+            </div>
+
+            <template #footer>
+                <VButton variant="secondary" @click="mostrarAnular = false">Cerrar</VButton>
+                <VButton
+                    v-if="aAnular && !aAnular.bloqueo_anular"
+                    variant="danger"
+                    type="submit"
+                    form="form-anular-delivery"
+                    :disabled="form.processing"
+                >
+                    Anular pedido
+                </VButton>
+            </template>
+        </VModal>
     </AppLayout>
 </template>

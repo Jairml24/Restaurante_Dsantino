@@ -131,6 +131,18 @@ return [
             'ver' => 'Ver pedidos de delivery',
             'crear' => 'Crear y cerrar pedidos de delivery',
             'despachar' => 'Cambiar el estado del pedido (enviado / entregado)',
+            'anular' => 'Anular pedidos de delivery (también los ya enviados a cocina o cobrados)',
+        ],
+    ],
+
+    'promociones' => [
+        'etiqueta' => 'Promociones',
+        'permisos' => [
+            'ver' => 'Ver listado',
+            'crear' => 'Crear',
+            'editar' => 'Editar',
+            'estado' => 'Activar / desactivar',
+            'eliminar' => 'Eliminar',
         ],
     ],
 ];

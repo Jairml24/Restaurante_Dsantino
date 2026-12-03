@@ -14,6 +14,7 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\SunatController;
 use App\Http\Controllers\DeliveryController;
+use App\Http\Controllers\PromocionController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -183,6 +184,20 @@ Route::middleware('auth')->group(function () {
         ->name('delivery.cerrar')->middleware('can:delivery.crear');
     Route::post('/delivery/{cuenta}/estado', [DeliveryController::class, 'estado'])
         ->name('delivery.estado')->middleware('can:delivery.despachar');
+    Route::post('/delivery/{cuenta}/anular', [DeliveryController::class, 'anular'])
+        ->name('delivery.anular')->middleware('can:delivery.anular');
+
+    // Promociones
+    Route::get('/promociones', [PromocionController::class, 'index'])
+        ->name('promociones.index')->middleware('can:promociones.ver');
+    Route::post('/promociones', [PromocionController::class, 'store'])
+        ->name('promociones.store')->middleware('can:promociones.crear');
+    Route::put('/promociones/{promocion}', [PromocionController::class, 'update'])
+        ->name('promociones.update')->middleware('can:promociones.editar');
+    Route::patch('/promociones/{promocion}/estado', [PromocionController::class, 'toggleEstado'])
+        ->name('promociones.estado')->middleware('can:promociones.estado');
+    Route::delete('/promociones/{promocion}', [PromocionController::class, 'destroy'])
+        ->name('promociones.destroy')->middleware('can:promociones.eliminar');
 });
 
 require __DIR__ . '/auth.php';
