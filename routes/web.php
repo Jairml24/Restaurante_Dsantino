@@ -16,6 +16,7 @@ use App\Http\Controllers\SunatController;
 use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\PromocionController;
 use App\Http\Controllers\ReservaController;
+use App\Http\Controllers\ReporteController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -209,6 +210,10 @@ Route::middleware('auth')->group(function () {
         ->name('reservas.update')->middleware('can:reservas.editar');
     Route::patch('/reservas/{reserva}/estado', [ReservaController::class, 'estado'])
         ->name('reservas.estado')->middleware('can:reservas.estado');   
+
+    // Reportes
+    Route::get('/reportes', [ReporteController::class, 'index'])
+        ->name('reportes.index')->middleware('can:reportes.ver');
 });
 
 require __DIR__ . '/auth.php';

@@ -4,7 +4,7 @@ import {
     Store,
     Wallet,
     UtensilsCrossed,
-    Truck,
+    Truck,CalendarDays,ChartColumn
 } from "lucide-vue-next";
 
 // Un link normal:      { label, route, icon, permiso? }
@@ -87,6 +87,14 @@ export const navigation = [
             },
         ],
     },
+
+    {
+        label: "Reportes",
+        route: "reportes.index",
+        icon: ChartColumn,
+        permiso: "reportes.ver",
+    },
+
     {
         label: "Seguridad",
         icon: ShieldCheck,

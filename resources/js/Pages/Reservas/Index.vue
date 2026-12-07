@@ -2,6 +2,7 @@
     import { ref, computed, watch } from "vue";
     import { router, useForm } from "@inertiajs/vue3";
     import { ChevronLeft, ChevronRight, Plus, Trash2, Pencil } from "lucide-vue-next";
+    import {  } from "lucide-vue-next";
     import AppLayout from "@/Layouts/AppLayout.vue";
     import VButton from "@/Components/VButton.vue";
     import VInput from "@/Components/VInput.vue";

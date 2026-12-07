@@ -155,4 +155,11 @@ return [
             'estado' => 'Marcar llegada / no asistió / cancelar',
         ],
     ],
+    
+    'reportes' => [
+        'etiqueta' => 'Reportes',
+        'permisos' => [
+            'ver' => 'Ver reportes y estadísticas',
+        ],
+    ],
 ];
