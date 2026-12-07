@@ -15,6 +15,7 @@ use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\SunatController;
 use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\PromocionController;
+use App\Http\Controllers\ReservaController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -198,6 +199,16 @@ Route::middleware('auth')->group(function () {
         ->name('promociones.estado')->middleware('can:promociones.estado');
     Route::delete('/promociones/{promocion}', [PromocionController::class, 'destroy'])
         ->name('promociones.destroy')->middleware('can:promociones.eliminar');
+
+    // Reservas
+    Route::get('/reservas', [ReservaController::class, 'index'])
+        ->name('reservas.index')->middleware('can:reservas.ver');
+    Route::post('/reservas', [ReservaController::class, 'store'])
+        ->name('reservas.store')->middleware('can:reservas.crear');
+    Route::put('/reservas/{reserva}', [ReservaController::class, 'update'])
+        ->name('reservas.update')->middleware('can:reservas.editar');
+    Route::patch('/reservas/{reserva}/estado', [ReservaController::class, 'estado'])
+        ->name('reservas.estado')->middleware('can:reservas.estado');   
 });
 
 require __DIR__ . '/auth.php';

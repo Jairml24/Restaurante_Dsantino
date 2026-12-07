@@ -60,6 +60,12 @@ export const navigation = [
         permiso: "delivery.ver",
     },
     {
+        label: "Reservas",
+        route: "reservas.index",
+        icon: CalendarDays,
+        permiso: "reservas.ver",
+    },
+    {
         label: "Caja",
         icon: Wallet,
         children: [

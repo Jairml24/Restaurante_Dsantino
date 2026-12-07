@@ -145,4 +145,14 @@ return [
             'eliminar' => 'Eliminar',
         ],
     ],
+
+    'reservas' => [
+        'etiqueta' => 'Reservas',
+        'permisos' => [
+            'ver' => 'Ver calendario',
+            'crear' => 'Crear',
+            'editar' => 'Editar',
+            'estado' => 'Marcar llegada / no asistió / cancelar',
+        ],
+    ],
 ];
