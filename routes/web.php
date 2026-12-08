@@ -17,6 +17,7 @@ use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\PromocionController;
 use App\Http\Controllers\ReservaController;
 use App\Http\Controllers\ReporteController;
+use App\Http\Controllers\RespaldoController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -215,5 +216,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/reportes', [ReporteController::class, 'index'])
         ->name('reportes.index')->middleware('can:reportes.ver');
 });
+
+
+// Copias de seguridad
+Route::get('/respaldos', [RespaldoController::class, 'index'])
+    ->name('respaldos.index')->middleware('can:respaldos.ver');
+Route::post('/respaldos', [RespaldoController::class, 'store'])
+    ->name('respaldos.store')->middleware('can:respaldos.crear');
+Route::get('/respaldos/{respaldo}/descargar', [RespaldoController::class, 'descargar'])
+    ->name('respaldos.descargar')->middleware('can:respaldos.descargar');
+Route::delete('/respaldos/{respaldo}', [RespaldoController::class, 'destroy'])
+    ->name('respaldos.destroy')->middleware('can:respaldos.eliminar');
 
 require __DIR__ . '/auth.php';

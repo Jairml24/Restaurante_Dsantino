@@ -105,6 +105,11 @@ export const navigation = [
                 permiso: "usuarios.ver",
             },
             { label: "Roles", route: "roles.index", permiso: "roles.ver" },
+            {
+                label: "Copias de seguridad",
+                route: "respaldos.index",
+                permiso: "respaldos.ver",
+            },
         ],
     },
 ];

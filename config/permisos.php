@@ -162,4 +162,14 @@ return [
             'ver' => 'Ver reportes y estadísticas',
         ],
     ],
+
+    'respaldos' => [
+        'etiqueta' => 'Copias de seguridad',
+        'permisos' => [
+            'ver' => 'Ver copias de seguridad',
+            'crear' => 'Crear copia ahora',
+            'descargar' => 'Descargar copias',
+            'eliminar' => 'Eliminar copias',
+        ],
+    ],
 ];
